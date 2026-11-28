@@ -19,20 +19,29 @@ beforeEach(() => {
   redFlagCounts.mockReset().mockResolvedValue({ data: { open: { high: 1 } } })
   redFlags.mockReset().mockImplementation(async ({ status }) => {
     const closed = status === 'resolved'
+    const flag = {
+      id: closed ? 'closed-fixture' : 'open-fixture',
+      patient_name: closed ? 'مريض بلاغ مغلق' : 'مريض بلاغ مفتوح',
+      patient_whatsapp: '+963900000000',
+      status: closed ? 'resolved' : 'open',
+      source: 'manual_support',
+      type: 'safety',
+      priority: 'high',
+      allowed_decisions: ['reactivate'],
+      action_taken: closed ? 'ملاحظة سابقة.\n\nملاحظة رفع التعليق.' : null,
+      created_at: '2026-04-01T06:00:00Z',
+    }
+    const data = closed ? [flag] : [flag, {
+      ...flag,
+      id: 'assigned-fixture',
+      patient_name: 'مريض بلاغ مسند',
+      status: 'assigned',
+      assignee_name: 'مشرف الاختبار',
+      allowed_decisions: ['keep_hold'],
+    }]
     return {
-      data: [{
-        id: closed ? 'closed-fixture' : 'open-fixture',
-        patient_name: closed ? 'مريض بلاغ مغلق' : 'مريض بلاغ مفتوح',
-        patient_whatsapp: '+963900000000',
-        status: closed ? 'resolved' : 'open',
-        source: 'manual_support',
-        type: 'safety',
-        priority: 'high',
-        allowed_decisions: ['reactivate'],
-        action_taken: closed ? 'ملاحظة سابقة.\n\nملاحظة رفع التعليق.' : null,
-        created_at: '2026-04-01T06:00:00Z',
-      }],
-      pagination: { current_page: 1, last_page: 1, total: 1 },
+      data,
+      pagination: { current_page: 1, last_page: 1, total: data.length },
     }
   })
 })
@@ -49,12 +58,19 @@ it('switches the supervisor to server-filtered closed cases with read-only notes
     const filter = view.container.querySelector<HTMLSelectElement>('select')!
     expect(filter.selectedOptions[0].textContent).toBe('مفتوحة')
     expect(filter.querySelector('option[value="resolved"]')?.textContent).toBe('مغلقة')
+    expect(view.container.textContent).toContain('مريض بلاغ مسند')
+    const decisionButtons = [...view.container.querySelectorAll('button')]
+      .filter(button => button.textContent === 'تسجيل قرار المراجعة')
+    expect(decisionButtons).toHaveLength(2)
+    await act(async () => decisionButtons[1].click())
+    expect(view.container.querySelector('form')?.textContent).toContain('إبقاء الحساب معلّقًا')
     await act(async () => {
       filter.value = 'resolved'
       filter.dispatchEvent(new Event('change', { bubbles: true }))
     })
     expect(redFlags).toHaveBeenLastCalledWith({ status: 'resolved', page: 1 })
     expect(view.container.textContent).not.toContain('مريض بلاغ مفتوح')
+    expect(view.container.textContent).not.toContain('مريض بلاغ مسند')
     expect(view.container.textContent).toContain('مريض بلاغ مغلق')
     expect(view.container.textContent).toContain('طلب دعم عاجل من التطبيق')
     expect(view.container.querySelector('pre')?.textContent).toBe('ملاحظة سابقة.\n\nملاحظة رفع التعليق.')

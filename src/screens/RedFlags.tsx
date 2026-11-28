@@ -31,7 +31,7 @@ export default function RedFlags() {
     [role, revision, status],
     { interval: 15_000 },
   )
-  const redFlags = data?.filter(flag => flag.status === status) ?? []
+  const redFlags = data?.filter(flag => status === 'open' ? flag.status !== 'resolved' : flag.status === 'resolved') ?? []
   const { data: openCount, loading: countsLoading, error: countsError } = useAsync(
     a.level !== 'denied' ? countOpenRedFlags : () => Promise.resolve(undefined),
     [role, revision],
