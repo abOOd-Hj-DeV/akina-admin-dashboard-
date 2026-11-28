@@ -251,8 +251,9 @@ export const listPayments = () =>
 export const listWithdrawals = (): Promise<Withdrawal[]> =>
   API_MOCK ? wait([]) : fetchPages(page => adminApi.withdrawals(page)).then(rows => rows.map(mapWithdrawal))
 
-export const listRedFlags = () =>
-  API_MOCK ? wait(mock.redFlags) : fetchPages(page => adminApi.redFlags({ page })).then(rows => rows.map(mapFlag))
+export const listRedFlags = (status?: 'open' | 'resolved') =>
+  API_MOCK ? wait(status ? mock.redFlags.filter(flag => flag.status === status) : mock.redFlags)
+    : fetchPages(page => adminApi.redFlags({ page, status })).then(rows => rows.map(mapFlag))
 
 export const countOpenRedFlags = () =>
   API_MOCK ? wait(mock.redFlags.filter(f => f.status !== 'resolved').length)

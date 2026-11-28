@@ -24,13 +24,14 @@ export default function RedFlags() {
   const alertOnly = a.mask === 'alert'
   const full = a.level === 'full'
   const canList = a.level === 'full'
+  const [status, setStatus] = useState<'open' | 'resolved'>('open')
   const [revision, setRevision] = useState(0)
   const { data, loading, error, reload } = useAsync(
-    canList ? listRedFlags : () => Promise.resolve([]),
-    [role, revision],
+    () => canList ? listRedFlags(status) : Promise.resolve([]),
+    [role, revision, status],
     { interval: 15_000 },
   )
-  const redFlags = data ?? []
+  const redFlags = data?.filter(flag => flag.status === status) ?? []
   const { data: openCount, loading: countsLoading, error: countsError } = useAsync(
     a.level !== 'denied' ? countOpenRedFlags : () => Promise.resolve(undefined),
     [role, revision],
@@ -62,6 +63,19 @@ export default function RedFlags() {
       <PageHeader title="حالات الخطر" sub={!full ? 'عرض فقط — الإجراءات متاحة للمشرف الإكلينيكي والمدير الرئيسي' : undefined} />
       {(countsLoading || countsError || !!openCount) && (
         <Banner tone="red"><Icon name="warn" size={14} className="ms-1 inline" /> {countNotice}</Banner>
+      )}
+      {canList && (
+        <label className="mb-4 flex items-center gap-2 text-[14px] font-medium">
+          حالة البلاغ
+          <select
+            className="min-h-9 rounded-xl border border-line-strong px-3 py-2"
+            value={status}
+            onChange={(event) => setStatus(event.target.value === 'resolved' ? 'resolved' : 'open')}
+          >
+            <option value="open">مفتوحة</option>
+            <option value="resolved">مغلقة</option>
+          </select>
+        </label>
       )}
       <DataState loading={loading} error={error} hasData={data !== undefined} empty={data !== undefined && redFlags.length === 0} onRetry={reload} />
       <div className="space-y-4">
@@ -98,7 +112,8 @@ export function RedFlagCard({
   const [decisionOpen, setDecisionOpen] = useState(false)
   const whatsapp = flag.patientWhatsapp?.replace(/\D/g, '')
   const priority = redFlagPriority(flag.priority)
-  const canDecide = full && flag.allowedDecisions.length > 0
+  const canAct = full && flag.status !== 'resolved'
+  const canDecide = canAct && flag.allowedDecisions.length > 0
 
   return (
     <Card className="flex flex-col gap-4">
@@ -122,10 +137,13 @@ export function RedFlagCard({
             المعالج: {flag.therapistName ?? 'غير معيّن'} · المتابع: {flag.assigneeName ?? '—'} · {formatAdminDate(flag.detectedAt)}
           </p>
           {flag.actionTaken && (
-            <pre className="mt-3 whitespace-pre-wrap font-sans text-[12px] text-[#657381]">{localizeAdminTimestamps(flag.actionTaken)}</pre>
+            <div className="mt-3 text-[12px] text-[#657381]">
+              {flag.status === 'resolved' && <h3 className="font-bold">سجل الملاحظات</h3>}
+              <pre className="whitespace-pre-wrap font-sans">{localizeAdminTimestamps(flag.actionTaken)}</pre>
+            </div>
           )}
         </div>
-        {full && (
+        {canAct && (
           <div className="flex shrink-0 flex-col gap-2">
             {whatsapp && (
               <a

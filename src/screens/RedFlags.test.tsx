@@ -80,14 +80,17 @@ describe('واجهة حالات الخطر', () => {
       status: 'resolved' as const,
       onHold: false,
       allowedDecisions: [],
-      actionTaken: 'تمت إعادة تفعيل الحساب بعد المراجعة.',
+      actionTaken: 'ملاحظة اختبار سابقة.\nتمت إعادة تفعيل الحساب بعد المراجعة.',
     }
     const markup = renderToStaticMarkup(
       <RedFlagCard flag={resolvedFlag} full onDecision={vi.fn(async () => undefined)} />,
     )
 
+    expect(markup).toContain('إشارة سلامة من تقييم')
+    expect(markup).toContain('ملاحظة اختبار سابقة.')
     expect(markup).toContain('تمت إعادة تفعيل الحساب بعد المراجعة.')
     expect(markup).not.toContain('تسجيل قرار المراجعة')
+    expect(markup).not.toContain('تواصل عبر واتساب')
     expect(markup).not.toContain('<form')
   })
 
