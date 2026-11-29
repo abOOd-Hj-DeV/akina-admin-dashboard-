@@ -65,7 +65,7 @@ export function DataState({
     return (
       <div role="alert" className="my-3 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[14px] text-red-700">
         <span>تعذّر التحميل</span>
-        {hasData && <span>قد تكون البيانات غير محدّثة</span>}
+        {hasData && <span>المعروض من آخر تحميل ناجح.</span>}
         <button type="button" className="font-semibold underline" onClick={() => void onRetry()}>إعادة المحاولة</button>
       </div>
     )

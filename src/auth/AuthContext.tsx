@@ -54,7 +54,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const applyUser = (user: ApiUser): Role => {
     if (!ADMIN_ROLES.has(user.role)) {
       tokenStore.clear()
-      throw new Error('هذا الحساب ليس حساب إدارة — استخدم تطبيق المريض أو بوابة المعالج')
+      throw new Error(user.role === 'patient' ? 'هذا حساب مريض. سجّل الدخول من تطبيق المريض.'
+        : user.role === 'therapist' ? 'هذا حساب معالج. سجّل الدخول من بوابة المعالج.'
+          : 'هذا الحساب لا يملك صلاحية الدخول إلى لوحة الإدارة.')
     }
     const r = user.role as Role
     sessionStorage.setItem('sakina-role', r)

@@ -274,7 +274,7 @@ it('requires 3–1000 characters for rejection and sends the trimmed reason as n
 })
 
 it.each([
-  [403, undefined, 'ليس لديك صلاحية لتنفيذ هذا الإجراء. جرى تحديث البيانات.'],
+  [403, undefined, 'ليس لديك صلاحية لتنفيذ هذا الإجراء.'],
   [0, undefined, 'تعذّر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.'],
 ] as const)('maps decision failures (%s %s) into Arabic', async (status, code, message) => {
   const endpoint = root + '/' + pending.id + '/approve'
@@ -324,6 +324,7 @@ it('compares a pending update with the published profile and approves only the r
 it.each([
   ['revision_superseded', 'أرسل المعالج نسخة أحدث، أعد فتح الطلب'],
   ['already_decided', 'تم البت في هذا الطلب بالفعل.'],
+  ['therapist_state_conflict', 'حالة ملف المعالج الحالية لا تسمح بهذا الإجراء.'],
 ])('dismisses the stale action and reloads detail and roster on %s', async (code, message) => {
   const endpoint = root + '/' + pending.id + '/reject'
   const nextRevision = { ...revision, id: 'b9f045c3-259a-410a-902d-53b733fd5cb2', data: { ...revision.data, bio: 'نبذة النسخة الأحدث' } }

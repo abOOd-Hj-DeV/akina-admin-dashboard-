@@ -37,7 +37,7 @@ beforeEach(() => {
     if (path === listPath && init?.method === 'POST') return Response.json({ data: request }, { status: 201 })
     if (path === `${listPath}/submitted/review`) {
       const { action, note } = JSON.parse(String(init?.body))
-      if (action === 'approve') return Response.json({}, { status: 409 })
+      if (action === 'approve') return Response.json({ code: 'document_not_submitted' }, { status: 409 })
       rows = [{ ...request, status: 'rejected', review_note: note }]
       return Response.json({})
     }
@@ -127,7 +127,7 @@ it('gates review and file actions, requires a rejection reason, and never fakes 
   expect(createUrl).toHaveBeenCalledOnce()
   expect(download.mock.contexts[0]).toHaveProperty('download', 'certificate.pdf')
   await click(view.container, 'قبول')
-  expect(view.container.querySelector('[role=alert]')?.textContent).toContain('تعذّرت مراجعة المستند')
+  expect(view.container.querySelector('[role=alert]')?.textContent).toContain('لم يعد المستند بانتظار المراجعة.')
   expect(view.container.textContent).toContain('قيد المراجعة')
   await click(view.container, 'رفض')
   const form = view.container.querySelector('form')!

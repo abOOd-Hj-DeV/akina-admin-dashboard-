@@ -60,9 +60,12 @@ export type TherapistAction = { therapist: ApiAdminTherapist } & (
 function conflictMessage(error: ApiError) {
   if (error.code === 'revision_superseded') return 'أرسل المعالج نسخة أحدث، أعد فتح الطلب'
   if (error.code === 'already_decided') return 'تم البت في هذا الطلب بالفعل.'
-  if (error.status === 404) return 'لم يعد الطلب أو الحساب متاحًا. جرى تحديث البيانات.'
-  if (error.status === 403) return 'ليس لديك صلاحية لتنفيذ هذا الإجراء. جرى تحديث البيانات.'
-  return 'تغيّرت حالة المعالج أو لم يعد الإجراء متاحًا. راجع البيانات المحدّثة.'
+  if (error.code === 'therapist_state_conflict') return 'حالة ملف المعالج الحالية لا تسمح بهذا الإجراء.'
+  if (error.status === 404) return 'لم يجد الخادم السجل المطلوب.'
+  if (error.status === 403) return 'ليس لديك صلاحية لتنفيذ هذا الإجراء.'
+  if (error.status === 410) return 'لم يعد هذا المورد متاحاً.'
+  if (error.status === 422) return 'رفض الخادم بيانات الإجراء.'
+  return 'يتعارض الإجراء مع الحالة الحالية. راجع البيانات المحدّثة.'
 }
 
 export function TherapistActionDialog({ action, checking, onClose, onResult }: {
@@ -103,8 +106,8 @@ export function TherapistActionDialog({ action, checking, onClose, onResult }: {
           onResult(conflictMessage(cause), true)
           return
         }
-        if (cause.code === 'timeout' || cause.status === 0) {
-          setError('تعذّر الاتصال بالخادم. تحقق من الاتصال وحاول مرة أخرى.')
+        if (['timeout', 'session_changed', 'network', 'mutation_outcome_unknown'].includes(cause.code ?? '')) {
+          setError(cause.message)
           return
         }
       }
