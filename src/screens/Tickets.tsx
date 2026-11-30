@@ -15,7 +15,7 @@ function TicketDetail({ id, canProcess, userId, onChanged, onClose }: {
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const open = ticket?.status === 'open'
+  const open = ticket !== undefined && ticket.status !== 'closed' && ticket.status !== 'resolved'
   const act = async (action: () => Promise<unknown>, failure: string) => {
     if (busy) return
     setBusy(true); setErr(null)
