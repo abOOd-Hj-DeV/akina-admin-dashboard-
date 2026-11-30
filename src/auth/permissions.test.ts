@@ -72,4 +72,46 @@ describe('مصفوفة الصلاحيات', () => {
     expect(INVITABLE_STAFF_ROLES.clinical_supervisor).toBeUndefined()
     expect(INVITABLE_STAFF_ROLES.admin).not.toContain('admin')
   })
+
+  // ٩.١ — الواجهة لا تعرض شاشة يرفض الخادم قراءتها. القائمة منسوخة من
+  // AdminRoleMatrixTest في الخادم (GET الأساسي لكل شاشة).
+  it('كل شاشة ظاهرة لدور يسمح الخادم لذلك الدور بقراءة مصدرها', () => {
+    const STAFF: Role[] = ['super_admin', 'admin']
+    const CLINICAL: Role[] = [...STAFF, 'clinical_supervisor']
+    const RED_FLAG: Role[] = ['super_admin', 'clinical_supervisor']
+    const SUPPORT: Role[] = [...CLINICAL, 'support_agent']
+    const server: Partial<Record<Screen, Role[]>> = {
+      patients: CLINICAL, 'patient-profile': CLINICAL, therapists: CLINICAL, users: CLINICAL,
+      programs: CLINICAL, 'therapist-switches': CLINICAL,
+      payments: STAFF, withdrawals: STAFF, 'doc-requests': STAFF, audit: STAFF,
+      clinical: RED_FLAG,
+      'red-flags': SUPPORT, // العدد فقط؛ القائمة والقرار لـRED_FLAG
+      tickets: SUPPORT,
+      faqs: [...STAFF, 'content_manager'],
+      reports: [...STAFF, 'finance_partner', 'clinical_supervisor'],
+    }
+    for (const [screen, allowed] of Object.entries(server) as [Screen, Role[]][]) {
+      for (const role of roles) {
+        if (canView(role, screen)) expect(allowed, `${role} → ${screen}`).toContain(role)
+      }
+    }
+  })
+
+  it('أفعال حالات الخطر السريرية للمدير الرئيسي والمشرف فقط؛ المدير والدعم يريان التنبيه', () => {
+    expect(access('super_admin', 'red-flags').level).toBe('full')
+    expect(access('clinical_supervisor', 'red-flags').level).toBe('full')
+    expect(access('admin', 'red-flags')).toEqual({ level: 'limited', mask: 'alert' })
+    expect(access('support_agent', 'red-flags')).toEqual({ level: 'limited', mask: 'alert' })
+    expect(canView('finance_partner', 'red-flags')).toBe(false)
+    expect(canView('content_manager', 'red-flags')).toBe(false)
+  })
+
+  it('مدير المحتوى يدير FAQ لا البرامج، والشريك المالي والدعم بلا شاشات قرار مالي', () => {
+    expect(access('content_manager', 'faqs').level).toBe('full')
+    expect(canView('content_manager', 'programs')).toBe(false)
+    for (const role of ['finance_partner', 'support_agent', 'content_manager', 'clinical_supervisor'] as Role[]) {
+      expect(canView(role, 'payments'), role).toBe(false)
+      expect(canView(role, 'withdrawals'), role).toBe(false)
+    }
+  })
 })
