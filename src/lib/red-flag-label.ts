@@ -36,5 +36,5 @@ export function localizedFlagReason(reason: string | null | undefined): string {
       .replace(compliance, (_, score, moodDays, modules) =>
         `انخفض الالتزام الأسبوعي: ${score}/100 (تسجيلات المزاج: ${moodDays}، الوحدات المكتملة: ${modules}).`)
       .trim()
-  }).filter(line => /\p{Script=Arabic}/u.test(line)).map(localizeAdminTimestamps).join('\n')
+  }).filter(Boolean).map(localizeAdminTimestamps).join('\n')
 }

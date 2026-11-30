@@ -77,6 +77,14 @@ describe('واجهة حالات الخطر', () => {
     expect(markup).not.toContain(uuid)
   })
 
+  it('retains unfamiliar reasons returned by the server after removing identifiers', () => {
+    const uuid = '1a111111-1111-4111-8111-111111111111'
+    const flag = { ...heldFlag, reason: `طلب متابعة\nMissed the follow-up call. ${uuid}` }
+    const markup = renderToStaticMarkup(<RedFlagCard flag={flag} full onDecision={vi.fn()} />)
+    expect(markup).toContain('طلب متابعة\nMissed the follow-up call.')
+    expect(markup).not.toContain(uuid)
+  })
+
   it('يعرض قراري إعادة التفعيل والإبقاء وملاحظة مطلوبة قبل الإرسال', () => {
     const markup = renderToStaticMarkup(
       <RedFlagDecisionForm allowedDecisions={['reactivate', 'keep_hold']} onSubmit={vi.fn(async () => undefined)} onCancel={vi.fn()} />,
