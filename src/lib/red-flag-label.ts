@@ -7,11 +7,12 @@ export function redFlagPriority(priority: string) {
   }
 }
 const typeLabels: Record<string, string> = {
-  low_mood: 'درجة اكتئاب أو قلق مرتفعة',
+  low_mood: 'تنبيه مزاجي يحتاج إلى مراجعة',
   non_compliance: 'عدم التزام بالخطة العلاجية',
 }
 
 export function redFlagLabel(type: string, source?: string | null): string {
+  if (type === 'low_mood' && source === 'assessment') return 'درجة مرتفعة في التقييم'
   if (type !== 'safety') return typeLabels[type] ?? 'تنبيه سريري'
   switch (source) {
     case 'assessment': return 'إشارة سلامة من تقييم'

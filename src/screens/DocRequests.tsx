@@ -1,5 +1,6 @@
 import { useState, type ComponentProps, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
+import { ApiError } from '../api/client'
 import { access } from '../auth/permissions'
 import { DOCUMENT_TYPES, downloadDocument, listDocRequests, listDocumentRecipients, requestDocument, reviewDocument } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
@@ -14,6 +15,15 @@ const statuses: Record<DocRequest['status'], { label: string; tone: ComponentPro
   approved: { label: 'مقبول', tone: 'green' },
   rejected: { label: 'مرفوض', tone: 'red' },
   unknown: { label: 'الحالة غير متاحة', tone: 'gray' },
+}
+
+function documentFailure(error: ApiError, fallback: string) {
+  if (error.code === 'document_request_open') return 'يوجد طلب مفتوح لهذا المستند لدى المعالج المختار.'
+  if (error.code === 'document_not_submitted') return 'لم يعد المستند بانتظار المراجعة.'
+  if (error.status === 403) return 'ليس لديك صلاحية لتنفيذ هذا الإجراء.'
+  if (error.status === 404) return 'لم يجد الخادم السجل المطلوب.'
+  if (['mutation_outcome_unknown', 'network', 'timeout', 'session_changed'].includes(error.code ?? '')) return error.message
+  return fallback
 }
 
 export default function DocRequests() {
@@ -31,8 +41,12 @@ export default function DocRequests() {
     setErr(null)
     try {
       await operation()
-    } catch {
-      setErr(failure)
+    } catch (cause) {
+      if (cause instanceof ApiError) {
+        const message = documentFailure(cause, failure)
+        setErr(message)
+        if ([403, 404, 409].includes(cause.status)) await reload()
+      } else setErr(failure)
     } finally {
       setBusy(false)
     }
@@ -41,7 +55,7 @@ export default function DocRequests() {
     await reviewDocument(id, action, note)
     setRejection(null)
     await reload()
-  }, 'تعذّرت مراجعة المستند. تحقق من حالة الطلب وحاول مجددًا.')
+  }, 'تعذّرت مراجعة المستند.')
 
   return (
     <>
@@ -55,7 +69,7 @@ export default function DocRequests() {
             await requestDocument(userId, type, reason)
             setCreating(false)
             await reload()
-          }, 'تعذّر إرسال طلب المستند. تحقق من عدم وجود طلب مفتوح من النوع نفسه وحاول مجددًا.')} />}
+          }, 'تعذّر إرسال طلب المستند.')} />}
         {canAct && docRequests.map((d) => {
           const { label, tone } = statuses[d.status]
           const disabled = busy || !!error

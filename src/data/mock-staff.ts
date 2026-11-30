@@ -47,9 +47,10 @@ export const mockStaff = {
     }
   },
   invite(body: Exclude<CreateUserBody, { role: 'therapist' }>): void {
-    if (rows.some((row) => row.whatsapp_number === body.whatsapp_number || row.email?.toLowerCase() === body.email.toLowerCase())) {
-      throw new ApiError(422, 'يوجد حساب تجريبي بهذا الرقم أو البريد الإلكتروني.')
-    }
+    if (rows.some((row) => row.whatsapp_number === body.whatsapp_number))
+      throw new ApiError(422, 'رقم واتساب مستخدم في حساب تجريبي.', { whatsapp_number: ['رقم واتساب مستخدم في حساب تجريبي.'] })
+    if (rows.some((row) => row.email?.toLowerCase() === body.email.toLowerCase()))
+      throw new ApiError(422, 'البريد الإلكتروني مستخدم في حساب تجريبي.', { email: ['البريد الإلكتروني مستخدم في حساب تجريبي.'] })
     const sentAt = Date.now()
     rows.unshift({
       ...body, id: crypto.randomUUID(), is_active: false, activated: false, pending_invitation: true,
