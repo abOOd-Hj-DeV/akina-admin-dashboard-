@@ -54,15 +54,16 @@ export interface ApiOverview {
 
 export interface ApiAdminPatient {
   id: string
-  full_name: string
-  email: string
-  whatsapp_number: string
+  // الخادم يرسل null لما لا يحق للدور قراءته (الهوية للمشرف السريري، المقاييس السريرية للمدير)
+  full_name: string | null
+  email: string | null
+  whatsapp_number: string | null
   is_active: boolean
   deletion_scheduled_at: string | null
   last_login: string | null
   joined_at: string
   safety_flag: boolean
-  compliance_level: 'high' | 'medium' | 'low'
+  compliance_level: 'high' | 'medium' | 'low' | null
   therapist: { id: string; full_name: string } | null
   upcoming_sessions_count: number
 }
@@ -80,6 +81,7 @@ export interface ApiPayment {
   patient_id: string
   patient_name: string
   amount: string
+  currency?: string
   status: 'pending' | 'approved' | 'rejected'
   note: string | null
   reviewer_id: string | null
@@ -98,8 +100,8 @@ export interface ApiEmergencyResources {
 export interface ApiRedFlag {
   id: string
   patient_id: string
-  patient_name?: string | null
-  patient_whatsapp?: string | null
+  // لا هوية في القائمة ولا في البلاغ؛ تُكشف من مسار contact للمكلّف بالحالة النشطة فقط
+  can_reveal_contact?: boolean
   type: string
   source?: string | null
   priority: string
@@ -122,6 +124,11 @@ export interface ApiRedFlag {
 
 export interface ApiRedFlagStats {
   total: number; open: number; resolved: number; high_priority: number; by_type: Record<string, number>
+}
+
+export interface ApiRedFlagAssignee {
+  id: string
+  name: string
 }
 
 export type ApiRedFlagCounts = Record<'open' | 'resolved', Record<'high' | 'medium' | 'low', number>>
@@ -222,7 +229,8 @@ export interface ApiSupportTicket {
   created_at: string
   updated_at: string
   user?: { id: string; name: string; role?: ApiRole } | null
-  replies?: { id: string; body: string; sender_id: string; created_at: string }[]
+  /** SupportService::replyToArray — تُعاد في مسار التفاصيل فقط */
+  replies?: { id: string; user_id: string; from_staff: boolean; author_name: string | null; body: string; created_at: string }[] | null
 }
 
 /** DocumentRequestService::toArray (staff view) */
@@ -249,16 +257,57 @@ export interface ApiFaq {
   question: string
   answer: string
   sort_order?: number
-  is_active?: boolean
+  /** المنشور فقط يظهر في تطبيق المريض؛ المخفي يبقى في الإدارة */
+  is_published: boolean
 }
 
 /** WalletService::serializeWithdrawal — يرجع therapist_id فقط بدون كائن معالج */
+export type WithdrawalStatus = 'pending' | 'approved' | 'rejected' | 'paid'
+export type WithdrawalAction = 'approve' | 'reject' | 'paid'
+
+export interface FinanceTotal {
+  count: number
+  amount: string
+}
+
+export interface ApiFinanceSummary {
+  currency: string
+  period: { from: string | null; to: string | null }
+  /** الإيراد = مجموع الحوالات المعتمدة ضمن الفترة (حسب تاريخ الاعتماد) */
+  revenue: { approved_count: number; approved_amount: string }
+  /** التفاصيل التشغيلية تُعاد للمدير والمدير الرئيسي فقط — لا تصل للشريك المالي */
+  payments?: Record<ApiPayment['status'], FinanceTotal>
+  subscriptions?: Record<string, number>
+  withdrawals?: Record<WithdrawalStatus | 'total', FinanceTotal>
+  daily: { date: string; approved_amount: string }[]
+  monthly: { month: string; approved_amount: string }[]
+}
+
+export interface ReportPeriod { from?: string; to?: string }
+
+/** ClinicalReportService — أعداد مجمّعة بلا هوية */
+export interface ApiClinicalReport {
+  period: { from: string | null; to: string | null }
+  red_flags: {
+    open_by_priority: Record<'high' | 'medium' | 'low', number>
+    open_unassigned: number
+    opened_in_period: number
+    resolved_in_period: number
+  }
+  sessions: { completed_in_period: number }
+  assessments: { completed_in_period: number }
+  modules: { completed_in_period: number }
+  patients: { by_compliance: Record<'high' | 'medium' | 'low', number> }
+  pending_therapist_switches: number
+}
+
 export interface ApiWithdrawal {
   id: string
   therapist_id: string
   amount: number
-  status: 'pending' | 'approved' | 'rejected' | 'paid' | string
-  payout_details?: unknown
+  currency?: string
+  status: WithdrawalStatus
+  payout_details?: { method?: string; account?: string; holder_name?: string | null } | null
   note?: string | null
   reviewed_at?: string | null
   created_at: string
@@ -274,13 +323,27 @@ export interface ApiAuditEntry {
   actor?: { id: string | null; name: string | null; role: ApiRole | null }
 }
 
-/** ProgramService::serialize — name/is_core بدون status */
+/** ProgramService::moduleToArray */
+export interface ApiProgramModule {
+  id: string
+  program_id: string
+  title: string
+  description: string
+  content_type: 'text' | 'video'
+  body: string | null
+  media_url?: string | null
+  order: number
+  is_hideable?: boolean
+}
+
+/** ProgramService::toArray — name/is_core بدون status */
 export interface ApiProgram {
   id: string
   name: string
   description?: string
   is_core: boolean
   modules_count?: number
+  modules?: ApiProgramModule[]
   created_at?: string
   updated_at?: string
 }
@@ -311,3 +374,18 @@ export type CreateUserBody = {
   | { role: 'therapist'; therapist: { application_ref: string } }
   | { role: Exclude<ApiRole, 'therapist'>; email: string }
 )
+
+/** TherapistSwitchService::withNames — patient_name فارغ للمشرف السريري */
+export interface ApiTherapistSwitch {
+  id: string
+  patient_id: string
+  reason: string
+  status: 'requested' | 'approved' | 'rejected'
+  therapist_decision: 'accepted' | 'declined' | null
+  requested_at: string | null
+  decided_at: string | null
+  cancelled_session_ids: string[]
+  patient_name: string | null
+  old_therapist_name: string | null
+  new_therapist_name: string | null
+}

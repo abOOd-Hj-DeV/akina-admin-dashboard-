@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { CountryCode } from 'libphonenumber-js/min'
 import { useAuth } from '../auth/AuthContext'
 import { homeFor, ROLE_LABELS } from '../auth/permissions'
@@ -10,14 +10,14 @@ import { useCountdown } from '../hooks/useCountdown'
 import { useFieldErrors } from '../hooks/useFieldErrors'
 import type { Role } from '../types'
 import Icon from '../components/Icon'
+import GuestOnly from '../components/GuestOnly'
 import PhoneInput, { FieldError } from '../components/PhoneInput'
-import SessionRecovery from '../components/SessionRecovery'
 
 const ROLES: { role: Role; desc: string }[] = [
   { role: 'super_admin', desc: 'وصول كامل لكل الأقسام' },
   { role: 'admin', desc: 'تشغيل + مالية جزئية — بدون سريري' },
   { role: 'clinical_supervisor', desc: 'سريري + تنبيهات — بدون مال وهوية' },
-  { role: 'finance_partner', desc: 'حوالاته وأرباحه فقط' },
+  { role: 'finance_partner', desc: 'تقارير مالية مجمعة فقط' },
   { role: 'support_agent', desc: 'حسابات + تذاكر — بدون علاج ومال' },
   { role: 'content_manager', desc: 'الأسئلة الشائعة فقط' },
 ]
@@ -26,8 +26,13 @@ type Field = 'whatsapp_number' | 'password' | 'otp'
 const field = 'w-full rounded-xl border px-4 py-3 text-[14px] outline-none focus:border-[#1d919e]'
 
 export default function Login() {
-  const { role, ready, login, apiLogin, apiVerify2fa, apiResend2fa } = useAuth()
+  return <GuestOnly><LoginForm /></GuestOnly>
+}
+
+function LoginForm() {
+  const { login, apiLogin, apiVerify2fa, apiResend2fa } = useAuth()
   const nav = useNavigate()
+  const { state } = useLocation()
   const [wa, setWa] = useState('')
   const [country, setCountry] = useState<CountryCode>(DEFAULT_COUNTRY)
   const [e164, setE164] = useState('')
@@ -56,8 +61,10 @@ export default function Login() {
     const d = describeAuthError(e, fallback)
     if (d.code === 'otp_exhausted' || d.field === 'login_challenge') return backToStart(d.message)
     if (d.code === 'otp_cooldown' && d.retryAfter) startCooldown(d.retryAfter)
-    const f = d.field === 'whatsapp_number' || d.field === 'password' || d.field === 'otp' ? d.field : 'form'
-    set(otpStep && f !== 'otp' ? 'form' : f, d.message)
+    if (d.code === 'otp_send_failed' || d.code === 'otp_cooldown') return set('form', d.message)
+    if (otpStep && d.field === 'otp') return set('otp', d.message)
+    if (!otpStep && (d.field === 'whatsapp_number' || d.field === 'password')) return set(d.field, d.message)
+    set('form', d.message)
   }
 
   const run = async (fn: () => Promise<void>, fallback: string) => {
@@ -110,8 +117,8 @@ export default function Login() {
     }, 'تعذّر إعادة الإرسال')
   }
 
-  if (!ready) return <SessionRecovery />
-  if (role && !API_MOCK) return <Navigate to={`/${homeFor(role)}`} replace />
+  const notice = state?.notice === 'activated' ? 'تم تفعيل الحساب. يمكنك الآن تسجيل الدخول.'
+    : state?.notice === 'password-reset' ? 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.' : ''
 
   return (
     <div className="auth-page">
@@ -128,6 +135,7 @@ export default function Login() {
         <p className="mt-4 rounded-xl bg-[#c7e4e7]/50 px-4 py-2.5 text-[12px] font-medium text-[#135e66]">
           <Icon name="lock" size={14} className="ms-1 inline" /> منطقة مقيدة — جميع محاولات الدخول مسجلة وتخضع للمراجعة (رمز تحقق عبر واتساب)
         </p>
+        {notice && !otpStep && <p role="status" className="mt-3 rounded-xl bg-[#c7e4e7]/50 px-4 py-3 text-sm text-[#135e66]">{notice}</p>}
         {otpStep ? (
           <form className="mt-6 space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); verify() }}>
             <div>

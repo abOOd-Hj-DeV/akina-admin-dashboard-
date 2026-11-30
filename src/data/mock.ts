@@ -1,5 +1,5 @@
 import type { AuditEntry, DocRequest, Patient, Payment, Program, RedFlag, Ticket } from '../types'
-import type { ApiAdminTherapistDetail, TherapistActionCode, TherapistLifecycle, TherapistProfile } from '../api/types'
+import type { ApiAdminTherapistDetail, ApiFinanceSummary, TherapistActionCode, TherapistLifecycle, TherapistProfile } from '../api/types'
 import { ApiError } from '../api/client'
 
 export const patients: Patient[] = [
@@ -89,12 +89,33 @@ export const therapists = [
 ]
 
 export const payments: Payment[] = [
-  { id: 'PAY-8947', patientId: 'P-1247', patientName: 'أحمد م.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-18 09:15', receipt: 'receipt-8947.jpg', status: 'قيد المراجعة', partner: true },
-  { id: 'PAY-8946', patientId: 'P-1189', patientName: 'فاطمة ع.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-18 08:42', receipt: 'receipt-8946.jpg', status: 'قيد المراجعة' },
-  { id: 'PAY-8945', patientId: 'P-1156', patientName: 'محمد ي.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 22:18', receipt: 'receipt-8945.jpg', status: 'تحت المراجعة' },
-  { id: 'PAY-8938', patientId: 'P-1134', patientName: 'خالد س.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 18:05', receipt: 'receipt-8938.jpg', status: 'تمت الموافقة', partner: true },
-  { id: 'PAY-8929', patientId: 'P-1102', patientName: 'سارة ر.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-17 14:31', receipt: 'receipt-8929.jpg', status: 'مرفوض' },
+  { id: 'PAY-8947', patientId: 'P-1247', patientName: 'أحمد م.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-18 09:15', status: 'قيد المراجعة' },
+  { id: 'PAY-8946', patientId: 'P-1189', patientName: 'فاطمة ع.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-18 08:42', status: 'قيد المراجعة' },
+  { id: 'PAY-8945', patientId: 'P-1156', patientName: 'محمد ي.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 22:18', status: 'تحت المراجعة' },
+  { id: 'PAY-8938', patientId: 'P-1134', patientName: 'خالد س.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 18:05', status: 'تمت الموافقة' },
+  { id: 'PAY-8929', patientId: 'P-1102', patientName: 'سارة ر.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-17 14:31', status: 'مرفوض' },
 ]
+
+export const financeSummary: ApiFinanceSummary = {
+  currency: 'USD',
+  period: { from: null, to: null },
+  revenue: { approved_count: 1, approved_amount: '2200.00' },
+  payments: {
+    pending: { count: 3, amount: '5600.00' },
+    approved: { count: 1, amount: '2200.00' },
+    rejected: { count: 1, amount: '1200.00' },
+  },
+  subscriptions: { pending: 3, approved: 1, rejected: 1 },
+  withdrawals: {
+    pending: { count: 1, amount: '120.00' },
+    approved: { count: 1, amount: '150.00' },
+    rejected: { count: 0, amount: '0.00' },
+    paid: { count: 1, amount: '300.00' },
+    total: { count: 3, amount: '570.00' },
+  },
+  daily: [{ date: '2025-11-17', approved_amount: '2200.00' }],
+  monthly: [{ month: '2025-11', approved_amount: '2200.00' }],
+}
 
 export const redFlags: RedFlag[] = [
   {

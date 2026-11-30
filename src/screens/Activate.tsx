@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import type { CountryCode } from 'libphonenumber-js/min'
 import { activateApi } from '../api/auth'
 import { describeAuthError } from '../api/errors'
@@ -55,10 +55,7 @@ export default function Activate() {
         <h1 className="text-[24px] font-bold text-[#0a0a0a]">تفعيل حساب الإدارة</h1>
         <p className="mt-1 text-[12px] text-[#657381]">أدخل رمز التفعيل المرسل إلى واتساب، ثم اختر كلمة المرور.</p>
         {done ? (
-          <div className="mt-6 space-y-4">
-            <p className="rounded-xl bg-[#c7e4e7]/50 px-4 py-3 text-[14px] font-medium text-[#135e66]">تم تفعيل الحساب. يمكنك الآن تسجيل الدخول.</p>
-            <Link to="/login" className="teal-button w-full no-underline">تسجيل الدخول</Link>
-          </div>
+          <Navigate to="/login" replace state={{ notice: 'activated' }} />
         ) : (
           <form className="mt-6 space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); void submit() }}>
             <PhoneInput
@@ -94,7 +91,7 @@ export default function Activate() {
             <button type="submit" disabled={busy} className="teal-button w-full">
               {busy ? 'جارٍ التفعيل…' : 'تفعيل الحساب'}
             </button>
-            <Link to="/login" className="block text-center text-[12px] text-[#657381]">العودة لتسجيل الدخول</Link>
+            <Link to="/login" replace className="block text-center text-[12px] text-[#657381]">العودة لتسجيل الدخول</Link>
           </form>
         )}
       </div>

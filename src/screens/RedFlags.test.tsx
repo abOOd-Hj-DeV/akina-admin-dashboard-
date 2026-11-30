@@ -50,17 +50,41 @@ describe('واجهة حالات الخطر', () => {
       <RedFlagCard flag={heldFlag} full onDecision={vi.fn(async () => undefined)} />,
     )
 
-    expect(markup).toContain('مريم الاختبار')
+    expect(markup).not.toContain('مريم الاختبار')
+    expect(markup).not.toContain('963944123456')
+    expect(markup).toContain('بيانات التواصل تظهر للمكلّف بالحالة فقط.')
     expect(markup).toContain('أفكار لإيذاء النفس')
     expect(markup).toContain('الحساب معلّق')
     expect(markup).toContain('طلب إعادة تفعيل')
     expect(markup).toContain('الدرجة: 27')
     expect(markup).toContain('د. ليلى')
-    expect(markup).toContain('تواصل عبر واتساب')
-    expect(markup).toContain('href="https://wa.me/963944123456"')
+    expect(markup).toContain('المكلّف: د. سارة')
+    expect(markup).toContain('18 نيسان 2026')
+    expect(markup).not.toContain('تواصل عبر واتساب')
+    expect(markup).not.toContain('wa.me')
     expect(markup).not.toContain(heldFlag.id)
     expect(markup).not.toContain(heldFlag.patientId)
     expect(markup).toContain('whitespace-pre-wrap')
+  })
+
+  it.each([
+    ['Mood score ≤ 3 for 5 consecutive days (latest 2/10 on 2026-04-18).', 'درجة المزاج 3 أو أقل لمدة 5 أيام متتالية'],
+    ['Weekly compliance dropped to LOW (score 10/100: 1/7 mood check-ins, 0/3 modules completed).', 'انخفض الالتزام الأسبوعي: 10/100'],
+  ])('localizes generated reasons and omits identifiers in the visible details', (reason, arabic) => {
+    const uuid = '1a111111-1111-4111-8111-111111111111'
+    const flag = { ...heldFlag, reason: reason + '\n' + uuid, actionTaken: `ملاحظة متابعة ${uuid}` }
+    const markup = renderToStaticMarkup(<RedFlagCard flag={flag} full onDecision={vi.fn()} />)
+    expect(markup).toContain(arabic)
+    expect(markup).not.toContain(reason)
+    expect(markup).not.toContain(uuid)
+  })
+
+  it('retains unfamiliar reasons returned by the server after removing identifiers', () => {
+    const uuid = '1a111111-1111-4111-8111-111111111111'
+    const flag = { ...heldFlag, reason: `طلب متابعة\nMissed the follow-up call. ${uuid}` }
+    const markup = renderToStaticMarkup(<RedFlagCard flag={flag} full onDecision={vi.fn()} />)
+    expect(markup).toContain('طلب متابعة\nMissed the follow-up call.')
+    expect(markup).not.toContain(uuid)
   })
 
   it('يعرض قراري إعادة التفعيل والإبقاء وملاحظة مطلوبة قبل الإرسال', () => {

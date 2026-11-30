@@ -31,7 +31,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 it.each([
-  ['super_admin', 'مريض اختباري', 'مريض اختباري'],
+  ['super_admin', 'مريض اختباري', 'مريض'],
   ['super_admin', null, 'مريض'],
   ['clinical_supervisor', 'مريض اختباري', 'مريض'],
 ] as const)('uses a safe report title for %s with patient name %s', async (role, name, label) => {
@@ -44,7 +44,7 @@ it.each([
     await view.render(<Clinical />)
     expect(view.container.querySelector('h3')?.textContent).toBe(`بلاغ سريري — ${label}`)
     expect(view.container.innerHTML).not.toMatch(/flag-private-id|patient-private-id/)
-    if (role === 'clinical_supervisor') expect(view.container.innerHTML).not.toContain('مريض اختباري')
+    expect(view.container.innerHTML).not.toContain('مريض اختباري')
   } finally {
     await view.unmount()
   }

@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import Shell from './components/Shell'
 import Guard from './components/Guard'
+import GuestOnly from './components/GuestOnly'
 import Login from './screens/Login'
 import Activate from './screens/Activate'
 import ForgotPassword from './screens/ForgotPassword'
@@ -13,9 +14,11 @@ import PatientProfile from './screens/PatientProfile'
 import Therapists from './screens/Therapists'
 import Clinical from './screens/Clinical'
 import Payments from './screens/Payments'
+import Withdrawals from './screens/Withdrawals'
 import Programs from './screens/Programs'
 import DocRequests from './screens/DocRequests'
 import RedFlags from './screens/RedFlags'
+import TherapistSwitches from './screens/TherapistSwitches'
 import Reports from './screens/Reports'
 import Audit from './screens/Audit'
 import Settings from './screens/Settings'
@@ -31,9 +34,11 @@ const ROUTES: { screen: Screen; el: ReactElement }[] = [
   { screen: 'therapists', el: <Therapists /> },
   { screen: 'clinical', el: <Clinical /> },
   { screen: 'payments', el: <Payments /> },
+  { screen: 'withdrawals', el: <Withdrawals /> },
   { screen: 'programs', el: <Programs /> },
   { screen: 'doc-requests', el: <DocRequests /> },
   { screen: 'red-flags', el: <RedFlags /> },
+  { screen: 'therapist-switches', el: <TherapistSwitches /> },
   { screen: 'reports', el: <Reports /> },
   { screen: 'audit', el: <Audit /> },
   { screen: 'settings', el: <Settings /> },
@@ -48,8 +53,10 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/activate" element={<Activate />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route element={<GuestOnly><Outlet /></GuestOnly>}>
+            <Route path="/activate" element={<Activate />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+          </Route>
           <Route element={<Shell />}>
             {ROUTES.map((r) => (
               <Route key={r.screen} path={`/${r.screen}`} element={<Guard screen={r.screen}>{r.el}</Guard>} />

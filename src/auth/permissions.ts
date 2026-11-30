@@ -14,13 +14,12 @@ export interface Access {
     | 'no-clinical'   // admin: مرضى بدون بيانات سريرية
     | 'no-identity'   // supervisor: بدون هوية المريض
     | 'status-only'   // support: حالة الحساب فقط
-    | 'own'           // finance: حوالاته/أرباحه فقط
     | 'non-therapeutic' // content: المحتوى غير العلاجي فقط
     | 'ops'           // admin: تشغيل فقط
     | 'alert'         // support: يرى التنبيه فقط
     | 'escalate'      // support: رفع للمدير
     | 'clinical'      // supervisor: التقارير السريرية فقط
-    | 'earnings'      // finance: تقارير أرباحه فقط
+    | 'earnings'      // finance: تقارير مالية مجمعة فقط
 }
 
 type Matrix = Record<Role, Partial<Record<Screen, Access>>>
@@ -32,30 +31,32 @@ const m = (level: AccessLevel, mask?: Access['mask']): Access => ({ level, mask 
 export const MATRIX: Matrix = {
   super_admin: {
     dashboard: m('full'), patients: m('full'), 'patient-profile': m('full'),
-    therapists: m('full'), clinical: m('read'), payments: m('full'),
+    therapists: m('full'), clinical: m('read'), payments: m('full'), withdrawals: m('full'),
     programs: m('full'), 'doc-requests': m('full'), 'red-flags': m('full'),
     reports: m('full'), audit: m('full'), settings: m('full'), tickets: m('full'),
-    faqs: m('full'), users: m('full'),
+    faqs: m('full'), users: m('full'), 'therapist-switches': m('full'),
   },
   admin: {
     dashboard: m('limited', 'ops'),
     patients: m('limited', 'no-clinical'), 'patient-profile': m('limited', 'no-clinical'),
     therapists: m('read'),
-    payments: m('full'), programs: m('read'), 'doc-requests': m('full'),
+    payments: m('full'), withdrawals: m('full'), programs: m('read'), 'doc-requests': m('full'),
     'red-flags': m('limited', 'alert'), reports: m('limited', 'ops'),
     audit: m('read'), tickets: m('read'), faqs: m('full'), users: m('full'),
+    'therapist-switches': m('full'),
   },
   clinical_supervisor: {
     dashboard: m('limited', 'clinical'),
     patients: m('limited', 'no-identity'), 'patient-profile': m('limited', 'no-identity'),
+    // لا هوية في قائمة حالات الخطر ولا في الملف. الاسم والواتساب يُكشفان من الخادم
+    // للمكلّف بحالة نشطة بعينها فقط، وكل اطلاع يُسجَّل في التدقيق.
     clinical: m('full'), programs: m('full'), 'red-flags': m('full'),
     reports: m('limited', 'clinical'), tickets: m('read'), users: m('full'),
-    therapists: m('full'),
+    therapists: m('full'), 'therapist-switches': m('limited', 'no-identity'),
   },
   finance_partner: {
     dashboard: m('limited', 'earnings'),
-    payments: m('limited', 'own'), reports: m('limited', 'earnings'),
-    // الـAPI يمنحه أيضاً /admin/withdrawals — تُعرض ضمن شاشة المدفوعات
+    reports: m('limited', 'earnings'),
   },
   support_agent: {
     dashboard: m('limited', 'status-only'),
@@ -93,8 +94,10 @@ export const NAV: { screen: Screen; label: string; icon: string }[] = [
   { screen: 'patients', label: 'إدارة المرضى', icon: 'users' },
   { screen: 'therapists', label: 'إدارة المعالجين', icon: 'stetho' },
   { screen: 'payments', label: 'مراجعة المدفوعات', icon: 'card' },
+  { screen: 'withdrawals', label: 'مراجعة طلبات السحب', icon: 'money' },
   { screen: 'clinical', label: 'الإشراف الإكلينيكي', icon: 'clinical' },
   { screen: 'red-flags', label: 'حالات الخطر', icon: 'flag' },
+  { screen: 'therapist-switches', label: 'طلبات تحويل المعالج', icon: 'users' },
   { screen: 'programs', label: 'مكتبة البرامج', icon: 'book' },
   { screen: 'doc-requests', label: 'طلبات الملفات', icon: 'file' },
   { screen: 'reports', label: 'التقارير', icon: 'chart' },

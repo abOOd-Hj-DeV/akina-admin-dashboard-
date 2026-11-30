@@ -7,6 +7,7 @@ import { installDom, mount } from '../test/dom'
 
 const services = vi.hoisted(() => ({
   countOpenRedFlags: vi.fn(),
+  getFinanceSummary: vi.fn(),
   getOverview: vi.fn(),
   listDocRequests: vi.fn(),
   listPayments: vi.fn(),
@@ -34,6 +35,7 @@ beforeEach(() => {
   installDom()
   auth.role = 'admin'
   services.countOpenRedFlags.mockReset()
+  services.getFinanceSummary.mockReset()
   services.getOverview.mockReset().mockResolvedValue(null)
   services.listDocRequests.mockReset().mockResolvedValue([])
   services.listPayments.mockReset().mockResolvedValue([])
@@ -43,7 +45,7 @@ beforeEach(() => {
   services.activityFeed.mockReset().mockResolvedValue([])
 })
 
-afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 describe('Dashboard data states', () => {
   it('shows an ellipsis while the red-flag count is pending, then an error instead of zero', async () => {
@@ -56,6 +58,7 @@ describe('Dashboard data states', () => {
     expect(view.container.textContent).toContain('حالات الخطر…')
     expect(view.container.textContent).not.toContain('حالات الخطر0')
     expect(services.listRedFlags).not.toHaveBeenCalled()
+    expect(services.getFinanceSummary).not.toHaveBeenCalled()
 
     await act(async () => { count.reject(new Error('stats unavailable')); await count.promise.catch(() => undefined) })
     expect(view.container.textContent).toContain('حالات الخطر—')
@@ -64,21 +67,53 @@ describe('Dashboard data states', () => {
     await view.unmount()
   })
 
-  it('counts only pending withdrawals requested in the current month', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-05-15T12:00:00'))
+  it('shows finance aggregates without requesting payment or withdrawal queues', async () => {
     auth.role = 'finance_partner'
-    services.listWithdrawals.mockResolvedValue([
-      { id: 'current', therapist: 'one', amount: 100, status: 'pending', date: '2026-05-01T10:00:00Z' },
-      { id: 'previous', therapist: 'two', amount: 500, status: 'pending', date: '2026-04-15T12:00:00Z' },
-      { id: 'approved', therapist: 'three', amount: 250, status: 'approved', date: '2026-05-10T10:00:00Z' },
-    ])
+    services.getFinanceSummary.mockResolvedValue({
+      currency: 'EUR',
+      period: { from: null, to: null },
+      revenue: { approved_count: 7, approved_amount: '280.00' },
+      daily: [],
+      monthly: [{ month: '2026-01', approved_amount: '80.00' }],
+    })
     const { default: Dashboard } = await import('./Dashboard')
     const view = mount()
     await view.render(<MemoryRouter><Dashboard /></MemoryRouter>)
 
-    expect(view.container.textContent).toContain('100 SR')
-    expect(view.container.textContent).not.toContain('600 SR')
+    expect(services.listPayments).not.toHaveBeenCalled()
+    expect(services.listWithdrawals).not.toHaveBeenCalled()
+    expect(view.container.textContent).not.toContain('حوالات جديدة')
+    expect(view.container.textContent).not.toContain('قوائم الانتظار المباشرة')
+    expect(view.container.textContent).not.toContain('طلب تصفية')
+    expect(view.container.querySelector('a[href="/reports"]')).not.toBeNull()
+    expect(services.getFinanceSummary).toHaveBeenCalledTimes(1)
+    const summary = view.container.querySelector('[aria-label="الملخص المالي"]')
+    expect(services.getFinanceSummary).toHaveBeenCalledWith({}, false)
+    expect(summary?.textContent).toContain('إجمالي الإيرادات المعتمدة280.00 EURعدد الحوالات المعتمدة: 7')
+    expect(summary?.textContent).toContain('إيرادات آخر شهر مسجّل80.00 EUR2026-01')
+    expect(summary?.textContent).not.toContain('قيد المراجعة')
+    expect(summary?.textContent).not.toContain('سحب')
     await view.unmount()
+  })
+
+  it('shows placeholders rather than invented finance totals while loading and on failure', async () => {
+    auth.role = 'finance_partner'
+    const request = deferred<never>()
+    services.getFinanceSummary.mockReturnValue(request.promise)
+    const { default: Dashboard } = await import('./Dashboard')
+    const view = mount()
+    try {
+      await view.render(<MemoryRouter><Dashboard /></MemoryRouter>)
+      const summary = view.container.querySelector('[aria-label="الملخص المالي"]')
+      expect(summary).not.toBeNull()
+      expect(summary?.textContent).toContain('إجمالي الإيرادات المعتمدة…')
+      expect(summary?.textContent).not.toContain('عدد الحوالات المعتمدة: 0')
+      await act(async () => { request.reject(new Error('summary unavailable')); await request.promise.catch(() => undefined) })
+      expect(summary?.textContent).toContain('إجمالي الإيرادات المعتمدة—')
+      expect(summary?.textContent).not.toContain('عدد الحوالات المعتمدة: 0')
+      expect(summary?.querySelector('[title="تعذّر التحميل"]')).not.toBeNull()
+    } finally {
+      await view.unmount()
+    }
   })
 })
