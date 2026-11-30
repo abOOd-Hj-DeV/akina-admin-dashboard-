@@ -42,7 +42,11 @@ export default function Faqs() {
   }
   // الإخفاء يغيّر حالة النشر فقط: السجل يبقى في الإدارة ولا يُحذف
   const setPublished = (faq: ApiFaq, is_published: boolean) =>
-    void run(() => adminApi.updateFaq(faq.id, { is_published }), 'تعذّر تغيير حالة النشر.')
+    void run(async () => {
+      await adminApi.updateFaq(faq.id, { is_published })
+      // المسودة المفتوحة لنفس السؤال تتبع حالة النشر الجديدة حتى لا يعكسها الحفظ اللاحق
+      setDraft(current => current?.id === faq.id ? { ...current, is_published } : current)
+    }, 'تعذّر تغيير حالة النشر.')
 
   return (
     <>
