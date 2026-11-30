@@ -24,12 +24,12 @@ export default function Faqs() {
   const [err, setErr] = useState<string | null>(null)
   const canEdit = a.level === 'full'
 
-  const run = async (action: () => Promise<unknown>, failure: string) => {
+  const run = async (action: () => Promise<unknown>, failure: string, closeDraft = false) => {
     if (busy) return
     setBusy(true); setErr(null)
     try {
       if (!API_MOCK) await action()
-      setDraft(null)
+      if (closeDraft) setDraft(null)
       await reload()
     } catch (e) { setErr(e instanceof Error && e.message ? e.message : failure) }
     finally { setBusy(false) }
@@ -38,7 +38,7 @@ export default function Faqs() {
     if (!draft || !draft.question.trim() || !draft.answer.trim()) return
     const body = { question: draft.question.trim(), answer: draft.answer.trim(), is_published: draft.is_published }
     const { id } = draft
-    void run(() => id ? adminApi.updateFaq(id, body) : adminApi.createFaq(body), 'تعذّر حفظ السؤال.')
+    void run(() => id ? adminApi.updateFaq(id, body) : adminApi.createFaq(body), 'تعذّر حفظ السؤال.', true)
   }
   // الإخفاء يغيّر حالة النشر فقط: السجل يبقى في الإدارة ولا يُحذف
   const setPublished = (faq: ApiFaq, is_published: boolean) =>
