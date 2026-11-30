@@ -32,22 +32,23 @@ const ACTIONS: { to: string; label: string; icon: string; primary?: boolean }[] 
 ]
 
 function FinanceDashboardSummary() {
-  const { data, loading, error, reload } = useAsync(getFinanceSummary)
+  // الشريك المالي: مجاميع الإيراد المعتمد فقط — لا قوائم ولا تفاصيل
+  const { data, loading, error, reload } = useAsync(() => getFinanceSummary({}, false))
+  const latest = data?.monthly.at(-1)
   const cards = [
-    { label: 'حوالات قيد المراجعة', countLabel: 'عدد الحوالات', icon: 'receipt', total: data?.payments.pending },
-    { label: 'حوالات معتمدة', countLabel: 'عدد الحوالات', icon: 'receipt', total: data?.payments.approved },
-    { label: 'طلبات سحب قيد المراجعة', countLabel: 'عدد الطلبات', icon: 'money', total: data?.withdrawals.pending },
+    { label: 'إجمالي الإيرادات المعتمدة', icon: 'receipt', amount: data?.revenue.approved_amount, sub: data && `عدد الحوالات المعتمدة: ${data.revenue.approved_count}` },
+    { label: 'إيرادات آخر شهر مسجّل', icon: 'chart', amount: data ? latest?.approved_amount ?? '0.00' : undefined, sub: latest?.month },
   ]
 
   return (
     <section aria-label="الملخص المالي" className="mt-6 space-y-3">
       <h2 className="font-semibold">الملخص المالي</h2>
       <DataState loading={loading} error={error} hasData={!!data} empty={false} onRetry={reload} />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {cards.map(({ label, icon, countLabel, total }) => (
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {cards.map(({ label, icon, amount, sub }) => (
           <StatCard key={label} label={label} icon={<Icon name={icon} size={22} />}
-            value={total ? <bdi>{total.amount} {data?.currency}</bdi> : '—'} loading={loading} error={error}
-            sub={total && !loading && !error && `${countLabel}: ${total.count}`} />
+            value={amount ? <bdi>{amount} {data?.currency}</bdi> : '—'} loading={loading} error={error}
+            sub={!loading && !error && sub} />
         ))}
       </div>
       <Card>

@@ -3,7 +3,7 @@ import { api } from './client'
 import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
-  ApiAuditEntry, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment,
+  ApiAuditEntry, ApiClinicalReport, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment, ReportPeriod,
   ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiWithdrawal, CreateUserBody,
   TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
@@ -13,6 +13,13 @@ const qs = (params: Record<string, string | number | boolean | undefined>) => {
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v))
   const s = q.toString()
   return s ? `?${s}` : ''
+}
+
+const periodQuery = ({ from, to }: ReportPeriod) => {
+  const query = new URLSearchParams()
+  if (from) query.set('from', from)
+  if (to) query.set('to', to)
+  return query.size ? `?${query}` : ''
 }
 
 export const adminApi = {
@@ -47,7 +54,11 @@ export const adminApi = {
   reviewWithdrawal: (id: string, action: WithdrawalAction, note?: string) =>
     api.post(`/api/v1/admin/withdrawals/${id}/review`, { action, note }, true),
 
-  financeSummary: () => api.get<{ data: ApiFinanceSummary }>('/api/v1/admin/finance/summary'),
+  financeSummary: (period: ReportPeriod = {}) =>
+    api.get<{ data: ApiFinanceSummary }>(`/api/v1/admin/finance/summary${periodQuery(period)}`),
+  // مؤشرات سريرية مجمّعة — super_admin, clinical_supervisor
+  clinicalReport: (period: ReportPeriod = {}) =>
+    api.get<{ data: ApiClinicalReport }>(`/api/v1/admin/reports/clinical${periodQuery(period)}`),
 
   // الرايات الحمراء — + clinical_supervisor
   redFlags: (f: { status?: string; priority?: string; type?: string; page?: number } = {}) =>

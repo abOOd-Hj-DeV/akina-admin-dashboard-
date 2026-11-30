@@ -269,11 +269,33 @@ export interface FinanceTotal {
 
 export interface ApiFinanceSummary {
   currency: string
-  payments: Record<ApiPayment['status'], FinanceTotal>
-  subscriptions: Record<string, number>
-  withdrawals: Record<WithdrawalStatus, FinanceTotal>
+  period: { from: string | null; to: string | null }
+  /** الإيراد = مجموع الحوالات المعتمدة ضمن الفترة (حسب تاريخ الاعتماد) */
+  revenue: { approved_count: number; approved_amount: string }
+  /** التفاصيل التشغيلية تُعاد للمدير والمدير الرئيسي فقط — لا تصل للشريك المالي */
+  payments?: Record<ApiPayment['status'], FinanceTotal>
+  subscriptions?: Record<string, number>
+  withdrawals?: Record<WithdrawalStatus | 'total', FinanceTotal>
   daily: { date: string; approved_amount: string }[]
   monthly: { month: string; approved_amount: string }[]
+}
+
+export interface ReportPeriod { from?: string; to?: string }
+
+/** ClinicalReportService — أعداد مجمّعة بلا هوية */
+export interface ApiClinicalReport {
+  period: { from: string | null; to: string | null }
+  red_flags: {
+    open_by_priority: Record<'high' | 'medium' | 'low', number>
+    open_unassigned: number
+    opened_in_period: number
+    resolved_in_period: number
+  }
+  sessions: { completed_in_period: number }
+  assessments: { completed_in_period: number }
+  modules: { completed_in_period: number }
+  patients: { by_compliance: Record<'high' | 'medium' | 'low', number> }
+  pending_therapist_switches: number
 }
 
 export interface ApiWithdrawal {

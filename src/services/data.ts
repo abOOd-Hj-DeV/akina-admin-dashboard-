@@ -9,7 +9,7 @@ import { API_MOCK, api, ApiError } from '../api/client'
 import { adminApi } from '../api/admin'
 import type {
   ApiAdminPatient, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAuditEntry, ApiDocument, ApiEmergencyResources,
-  ApiFaq, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiWithdrawal,
+  ApiClinicalReport, ApiFaq, ApiFinanceSummary, ReportPeriod, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiWithdrawal,
   CreateUserBody, StaffAction, TherapistActionCode, WithdrawalAction, WithdrawalStatus,
 } from '../api/types'
 import type {
@@ -267,8 +267,16 @@ export const listWithdrawals = (status: WithdrawalStatus): Promise<Withdrawal[]>
 export const reviewWithdrawal = (id: string, action: WithdrawalAction, note?: string) =>
   API_MOCK ? wait(undefined) : adminApi.reviewWithdrawal(id, action, note)
 
-export const getFinanceSummary = () =>
-  API_MOCK ? wait(mock.financeSummary) : adminApi.financeSummary().then(response => response.data)
+// الشريك المالي لا يستلم إلا مجاميع الإيراد حتى في العرض التجريبي
+const revenueOnly = ({ currency, period, revenue, daily, monthly }: ApiFinanceSummary): ApiFinanceSummary =>
+  ({ currency, period, revenue, daily, monthly })
+
+export const getFinanceSummary = (period: ReportPeriod = {}, operational = true) =>
+  API_MOCK ? wait(operational ? mock.financeSummary : revenueOnly(mock.financeSummary))
+    : adminApi.financeSummary(period).then(response => response.data)
+
+export const getClinicalReport = (period: ReportPeriod = {}): Promise<ApiClinicalReport | null> =>
+  API_MOCK ? wait(null) : adminApi.clinicalReport(period).then(response => response.data)
 
 export const listRedFlags = (status?: 'open' | 'resolved') =>
   API_MOCK ? wait(mock.redFlags.filter(flag => !status || (status === 'open' ? flag.status !== 'resolved' : flag.status === 'resolved')))
