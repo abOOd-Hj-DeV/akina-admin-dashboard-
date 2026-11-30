@@ -121,6 +121,8 @@ export function RedFlagCard({
   const [revealing, setRevealing] = useState(false)
   const [revealError, setRevealError] = useState('')
   const mayReveal = full && flag.status !== 'resolved' && flag.canRevealContact === true
+  // فقدان الصلاحية يمحو ما كُشف؛ عودتها تتطلب طلباً جديداً مسجَّلاً من الخادم.
+  if (!mayReveal && revealed) setRevealed(null)
   const contact = mayReveal ? revealed : null
   const whatsapp = contact?.whatsapp?.replace(/\D/g, '')
   const reveal = async () => {

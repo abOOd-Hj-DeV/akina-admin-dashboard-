@@ -164,6 +164,18 @@ it('reveals contact only on request, for the flag the server allows, and drops i
     expect(view.container.innerHTML).not.toMatch(/مريض اصطناعي للتواصل|wa\.me|963900000000/)
     expect(revealButtons(view.container)).toHaveLength(0)
     expect(redFlagContact).toHaveBeenCalledTimes(1)
+
+    // عاد التكليف إليه: لا تعود الهوية إلا بطلب جديد مسجَّل
+    canReveal = true
+    for (const value of ['resolved', 'open']) {
+      await act(async () => {
+        filter.value = value
+        filter.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    }
+    expect(view.container.innerHTML).not.toMatch(/مريض اصطناعي للتواصل|wa\.me|963900000000/)
+    expect(revealButtons(view.container)).toHaveLength(1)
+    expect(redFlagContact).toHaveBeenCalledTimes(1)
   } finally {
     await view.unmount()
   }
