@@ -3,9 +3,12 @@ import { access, canView, homeFor, INVITABLE_STAFF_ROLES } from './permissions'
 import type { Role, Screen } from '../types'
 
 const roles: Role[] = ['super_admin', 'admin', 'clinical_supervisor', 'finance_partner', 'support_agent', 'content_manager']
-const screens: Screen[] = ['dashboard', 'patients', 'patient-profile', 'therapists', 'clinical', 'payments', 'programs', 'doc-requests', 'red-flags', 'reports', 'audit', 'settings', 'tickets', 'faqs', 'users']
+const screens: Screen[] = ['dashboard', 'patients', 'patient-profile', 'therapists', 'clinical', 'payments', 'programs', 'doc-requests', 'red-flags', 'therapist-switches', 'reports', 'audit', 'settings', 'tickets', 'faqs', 'users']
 
 describe('مصفوفة الصلاحيات', () => {
+  it('قرار تحويل المعالج للأدوار التي يسمح بها الخادم فقط', () => {
+    for (const r of roles) expect(canView(r, 'therapist-switches')).toBe(['super_admin', 'admin', 'clinical_supervisor'].includes(r))
+  })
   it('كل دور يملك تعريفاً وكل شاشة لها مستوى صالح', () => {
     for (const r of roles) for (const s of screens) {
       expect(['full', 'read', 'limited', 'denied']).toContain(access(r, s).level)

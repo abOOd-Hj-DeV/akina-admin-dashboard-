@@ -9,7 +9,7 @@ import { API_MOCK, api, ApiError } from '../api/client'
 import { adminApi } from '../api/admin'
 import type {
   ApiAdminPatient, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAuditEntry, ApiDocument, ApiEmergencyResources,
-  ApiFaq, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiWithdrawal,
+  ApiFaq, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal,
   CreateUserBody, StaffAction, TherapistActionCode,
 } from '../api/types'
 import type {
@@ -455,3 +455,9 @@ export const decideRedFlag = (
   API_MOCK
     ? wait(mock.applyRedFlagDecision(id, decision, note))
     : adminApi.decideRedFlag(id, { decision, note }).then(response => response.data)
+
+export const listTherapistSwitches = (status: ApiTherapistSwitch['status']): Promise<ApiTherapistSwitch[]> =>
+  API_MOCK ? wait([]) : fetchPages(page => adminApi.therapistSwitches({ status, page }))
+
+export const reviewTherapistSwitch = (id: string, action: 'approve' | 'reject') =>
+  API_MOCK ? wait(undefined) : adminApi.reviewSwitch(id, action).then(() => undefined)

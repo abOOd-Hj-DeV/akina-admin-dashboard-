@@ -17,6 +17,7 @@ export type Screen =
   | 'programs'
   | 'doc-requests'
   | 'red-flags'
+  | 'therapist-switches'
   | 'reports'
   | 'audit'
   | 'settings'

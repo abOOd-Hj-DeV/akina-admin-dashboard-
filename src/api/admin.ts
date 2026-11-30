@@ -4,7 +4,7 @@ import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
   ApiAuditEntry, ApiDocument, ApiFaq, ApiOverview, ApiPayment,
-  ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiWithdrawal, CreateUserBody,
+  ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
   TherapistLifecycle, TherapistOptions,
 } from './types'
 
@@ -87,9 +87,10 @@ export const adminApi = {
     api.post(`/api/v1/admin/support/${id}/status`, { status }),
 
   // تبديل المعالج — + clinical_supervisor
-  therapistSwitches: () => api.get<Page<unknown>>('/api/v1/admin/therapist-switches'),
+  therapistSwitches: (f: { status?: ApiTherapistSwitch['status']; page?: number } = {}) =>
+    api.get<Page<ApiTherapistSwitch>>(`/api/v1/admin/therapist-switches${qs(f)}`),
   reviewSwitch: (id: string, action: 'approve' | 'reject', note?: string) =>
-    api.post(`/api/v1/admin/therapist-switches/${id}/review`, { action, note }, true),
+    api.post<{ data: ApiTherapistSwitch }>(`/api/v1/admin/therapist-switches/${id}/review`, { action, note }, true),
 
   // الأسئلة الشائعة — + content_manager
   faqs: (f: { page?: number } = {}) => api.get<Page<ApiFaq>>(`/api/v1/admin/faqs${qs(f)}`),
