@@ -25,8 +25,10 @@ describe('مصفوفة الصلاحيات', () => {
     expect(access('clinical_supervisor', 'payments').level).toBe('denied')
     expect(access('clinical_supervisor', 'clinical').level).toBe('full')
   })
-  it('الشريك المالي حوالاته فقط', () => {
-    expect(access('finance_partner', 'payments').mask).toBe('own')
+  it('الشريك المالي يرى التقارير دون مراجعة الحوالات', () => {
+    expect(access('finance_partner', 'payments').level).toBe('denied')
+    expect(access('finance_partner', 'reports').mask).toBe('earnings')
+    expect(access('admin', 'payments').level).toBe('full')
     expect(access('finance_partner', 'patients').level).toBe('denied')
     expect(access('finance_partner', 'clinical').level).toBe('denied')
   })

@@ -36,7 +36,7 @@ export const adminApi = {
   setClientsLimit: (id: string, clients_limit: number) =>
     api.put(`/api/v1/admin/therapists/${id}/clients-limit`, { clients_limit }),
 
-  // المدفوعات — + finance_partner
+  // المدفوعات — المدير والمدير الرئيسي
   payments: (page?: number) => api.get<Page<ApiPayment>>(`/api/v1/admin/payments${qs({ page })}`),
   reviewPayment: (id: string, action: 'approve' | 'reject', note?: string) =>
     api.post(`/api/v1/admin/payments/${id}/review`, { action, note }, true),

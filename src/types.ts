@@ -43,9 +43,8 @@ export interface Payment {
   amount: number
   plan: string
   date: string
-  receipt: string
+  receipt?: string
   status: 'قيد المراجعة' | 'تحت المراجعة' | 'تمت الموافقة' | 'مرفوض'
-  partner?: boolean
 }
 
 export interface RedFlag {

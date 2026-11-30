@@ -89,11 +89,11 @@ export const therapists = [
 ]
 
 export const payments: Payment[] = [
-  { id: 'PAY-8947', patientId: 'P-1247', patientName: 'أحمد م.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-18 09:15', receipt: 'receipt-8947.jpg', status: 'قيد المراجعة', partner: true },
-  { id: 'PAY-8946', patientId: 'P-1189', patientName: 'فاطمة ع.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-18 08:42', receipt: 'receipt-8946.jpg', status: 'قيد المراجعة' },
-  { id: 'PAY-8945', patientId: 'P-1156', patientName: 'محمد ي.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 22:18', receipt: 'receipt-8945.jpg', status: 'تحت المراجعة' },
-  { id: 'PAY-8938', patientId: 'P-1134', patientName: 'خالد س.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 18:05', receipt: 'receipt-8938.jpg', status: 'تمت الموافقة', partner: true },
-  { id: 'PAY-8929', patientId: 'P-1102', patientName: 'سارة ر.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-17 14:31', receipt: 'receipt-8929.jpg', status: 'مرفوض' },
+  { id: 'PAY-8947', patientId: 'P-1247', patientName: 'أحمد م.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-18 09:15', status: 'قيد المراجعة' },
+  { id: 'PAY-8946', patientId: 'P-1189', patientName: 'فاطمة ع.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-18 08:42', status: 'قيد المراجعة' },
+  { id: 'PAY-8945', patientId: 'P-1156', patientName: 'محمد ي.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 22:18', status: 'تحت المراجعة' },
+  { id: 'PAY-8938', patientId: 'P-1134', patientName: 'خالد س.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 18:05', status: 'تمت الموافقة' },
+  { id: 'PAY-8929', patientId: 'P-1102', patientName: 'سارة ر.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-17 14:31', status: 'مرفوض' },
 ]
 
 export const redFlags: RedFlag[] = [

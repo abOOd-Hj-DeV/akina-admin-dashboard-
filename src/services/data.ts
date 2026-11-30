@@ -46,7 +46,7 @@ const mapPayment = (p: ApiPayment): Payment => ({
   amount: Number(p.amount),
   plan: p.therapy_session_id ? 'جلسة مفردة' : 'اشتراك',
   date: p.created_at,
-  receipt: p.proof_file_path ?? '—',
+  receipt: p.proof_file_path && /^payment-proofs\/[\da-f-]{36}\/[\w.-]+$/i.test(p.proof_file_path) ? p.proof_file_path : undefined,
   status: PAYMENT_STATUS[p.status] ?? 'قيد المراجعة',
 })
 
@@ -247,6 +247,8 @@ export async function getTherapistOptions() {
 
 export const listPayments = () =>
   API_MOCK ? wait(mock.payments) : fetchPages(page => adminApi.payments(page)).then(rows => rows.map(mapPayment))
+
+export const getPaymentProof = (path: string) => api.getBlob(`/api/v1/files/download/${path}`)
 
 export const listWithdrawals = (): Promise<Withdrawal[]> =>
   API_MOCK ? wait([]) : fetchPages(page => adminApi.withdrawals(page)).then(rows => rows.map(mapWithdrawal))

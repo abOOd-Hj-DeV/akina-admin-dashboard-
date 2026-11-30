@@ -14,13 +14,12 @@ export interface Access {
     | 'no-clinical'   // admin: مرضى بدون بيانات سريرية
     | 'no-identity'   // supervisor: بدون هوية المريض
     | 'status-only'   // support: حالة الحساب فقط
-    | 'own'           // finance: حوالاته/أرباحه فقط
     | 'non-therapeutic' // content: المحتوى غير العلاجي فقط
     | 'ops'           // admin: تشغيل فقط
     | 'alert'         // support: يرى التنبيه فقط
     | 'escalate'      // support: رفع للمدير
     | 'clinical'      // supervisor: التقارير السريرية فقط
-    | 'earnings'      // finance: تقارير أرباحه فقط
+    | 'earnings'      // finance: تقارير مالية مجمعة فقط
 }
 
 type Matrix = Record<Role, Partial<Record<Screen, Access>>>
@@ -54,8 +53,7 @@ export const MATRIX: Matrix = {
   },
   finance_partner: {
     dashboard: m('limited', 'earnings'),
-    payments: m('limited', 'own'), reports: m('limited', 'earnings'),
-    // الـAPI يمنحه أيضاً /admin/withdrawals — تُعرض ضمن شاشة المدفوعات
+    reports: m('limited', 'earnings'),
   },
   support_agent: {
     dashboard: m('limited', 'status-only'),
