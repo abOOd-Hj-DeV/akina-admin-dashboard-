@@ -10,7 +10,10 @@ import type {
 
 const qs = (params: Record<string, string | number | boolean | undefined>) => {
   const q = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v))
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') {
+    // الخادم يقبل القيم المنطقية 1/0 فقط؛ «true» تُرفض بـ422
+    q.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v))
+  }
   const s = q.toString()
   return s ? `?${s}` : ''
 }
