@@ -1,6 +1,6 @@
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { activityFeed, countOpenRedFlags, getOverview, listDocRequests, listPayments, listTickets } from '../services/data'
+import { activityFeed, countOpenRedFlags, getFinanceSummary, getOverview, listDocRequests, listPayments, listTickets } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { API_MOCK } from '../api/client'
 import { Badge, Card, DataState, DataValue, PageHeader, StatCard } from '../components/ui'
@@ -30,6 +30,32 @@ const ACTIONS: { to: string; label: string; icon: string; primary?: boolean }[] 
   { to: '/therapists', label: 'إدارة المعالجين', icon: 'stetho' },
   { to: '/payments', label: 'مراجعة المدفوعات', icon: 'card' },
 ]
+
+function FinanceDashboardSummary() {
+  const { data, loading, error, reload } = useAsync(getFinanceSummary)
+  const cards = [
+    { label: 'حوالات قيد المراجعة', countLabel: 'عدد الحوالات', icon: 'receipt', total: data?.payments.pending },
+    { label: 'حوالات معتمدة', countLabel: 'عدد الحوالات', icon: 'receipt', total: data?.payments.approved },
+    { label: 'طلبات سحب قيد المراجعة', countLabel: 'عدد الطلبات', icon: 'money', total: data?.withdrawals.pending },
+  ]
+
+  return (
+    <section aria-label="الملخص المالي" className="mt-6 space-y-3">
+      <h2 className="font-semibold">الملخص المالي</h2>
+      <DataState loading={loading} error={error} hasData={!!data} empty={false} onRetry={reload} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {cards.map(({ label, icon, countLabel, total }) => (
+          <StatCard key={label} label={label} icon={<Icon name={icon} size={22} />}
+            value={total ? <bdi>{total.amount} {data?.currency}</bdi> : '—'} loading={loading} error={error}
+            sub={total && !loading && !error && `${countLabel}: ${total.count}`} />
+        ))}
+      </div>
+      <Card>
+        <Link to="/reports" className="font-semibold text-[#135e66]">عرض التقارير المالية المجمعة</Link>
+      </Card>
+    </section>
+  )
+}
 
 export default function Dashboard() {
   const { role } = useAuth()
@@ -174,11 +200,7 @@ export default function Dashboard() {
           ))}
         </div>
       )}
-      {role === 'finance_partner' && (
-        <Card className="mt-6">
-          <Link to="/reports" className="font-semibold text-[#135e66]">عرض التقارير المالية المجمعة</Link>
-        </Card>
-      )}
+      {role === 'finance_partner' && <FinanceDashboardSummary />}
     </>
   )
 }
