@@ -48,6 +48,8 @@ export const MATRIX: Matrix = {
   clinical_supervisor: {
     dashboard: m('limited', 'clinical'),
     patients: m('limited', 'no-identity'), 'patient-profile': m('limited', 'no-identity'),
+    // استثناء موثّق: في حالات الخطر فقط يستلم المشرف اسم المريض وواتسابه للتواصل الطارئ؛
+    // قائمة المرضى والملف والبحث تبقى بلا هوية من الخادم نفسه.
     clinical: m('full'), programs: m('full'), 'red-flags': m('full'),
     reports: m('limited', 'clinical'), tickets: m('read'), users: m('full'),
     therapists: m('full'), 'therapist-switches': m('limited', 'no-identity'),
