@@ -430,6 +430,20 @@ export async function downloadDocument(doc: DocRequest) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const mockTicketDetail = (id: string): ApiSupportTicket => ({
+  id, user_id: 'P-1', type: 'technical', subject: mock.tickets.find(t => t.id === id)?.title ?? '', description: '',
+  has_attachment: false, status: 'open', assigned_to: null, created_at: '', updated_at: '', replies: [],
+})
+
+export const getTicket = (id: string): Promise<ApiSupportTicket> =>
+  API_MOCK ? wait(mockTicketDetail(id)) : adminApi.ticket(id).then(response => response.data)
+
+export const assignTicket = (id: string, userId: string) =>
+  API_MOCK ? wait(undefined) : adminApi.assignTicket(id, userId).then(() => undefined)
+
+export const replyTicket = (id: string, body: string) =>
+  API_MOCK ? wait(undefined) : adminApi.replyTicket(id, body).then(() => undefined)
+
 export const setTicketStatus = (id: string, status: string) =>
   API_MOCK ? wait(undefined) : adminApi.setTicketStatus(id, status)
 

@@ -222,7 +222,8 @@ export interface ApiSupportTicket {
   created_at: string
   updated_at: string
   user?: { id: string; name: string; role?: ApiRole } | null
-  replies?: { id: string; body: string; sender_id: string; created_at: string }[]
+  /** SupportService::replyToArray — تُعاد في مسار التفاصيل فقط */
+  replies?: { id: string; user_id: string; from_staff: boolean; author_name: string | null; body: string; created_at: string }[] | null
 }
 
 /** DocumentRequestService::toArray (staff view) */
