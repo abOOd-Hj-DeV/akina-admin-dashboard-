@@ -54,8 +54,7 @@ const mapPayment = (p: ApiPayment): Payment => ({
 export const mapFlag = (f: ApiRedFlag): RedFlag => ({
   id: f.id,
   patientId: f.patient_id,
-  patientName: f.patient_name || 'مريض',
-  patientWhatsapp: f.patient_whatsapp ?? null,
+  canRevealContact: f.can_reveal_contact === true,
   type: f.type,
   source: f.source,
   priority: f.priority,
@@ -353,6 +352,19 @@ const demoRedFlagAssignees = [
   { id: 'staff-1', name: 'د. سارة أحمد' },
   { id: 'U-02', name: 'د. سالم المشرف' },
 ]
+
+export interface RedFlagContact { name: string | null; whatsapp: string | null }
+
+/** كشف اسم المريض وواتسابه لحالة نشطة بعينها؛ الخادم يتحقق من التكليف ويسجّل الاطلاع. */
+export async function revealRedFlagContact(id: string): Promise<RedFlagContact> {
+  if (!API_MOCK) {
+    const { data } = await adminApi.redFlagContact(id)
+    return { name: data.patient_name, whatsapp: data.patient_whatsapp }
+  }
+  const flag = mock.redFlags.find(item => item.id === id && item.status !== 'resolved')
+  if (!flag) throw new ApiError(403, 'غير مصرح.')
+  return wait({ name: flag.patientName ?? null, whatsapp: flag.patientWhatsapp ?? null })
+}
 
 export const listRedFlagAssignees = () =>
   API_MOCK ? wait(demoRedFlagAssignees) : adminApi.redFlagAssignees().then(response => response.data)

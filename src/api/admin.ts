@@ -67,6 +67,8 @@ export const adminApi = {
   redFlags: (f: { status?: string; priority?: string; type?: string; page?: number } = {}) =>
     api.get<Page<ApiRedFlag> & { stats?: ApiRedFlagStats }>(`/api/v1/admin/red-flags${qs(f)}`),
   redFlag: (id: string) => api.get<{ data: ApiRedFlag }>(`/api/v1/admin/red-flags/${id}`),
+  redFlagContact: (id: string) =>
+    api.post<{ data: { patient_name: string | null; patient_whatsapp: string | null } }>(`/api/v1/admin/red-flags/${id}/contact`, {}),
   redFlagCounts: () => api.get<{ data: ApiRedFlagCounts }>('/api/v1/admin/red-flags/stats'),
   redFlagAssignees: () => api.get<{ data: ApiRedFlagAssignee[] }>('/api/v1/admin/red-flags/assignees'),
   assignRedFlag: (id: string, user_id: string) =>

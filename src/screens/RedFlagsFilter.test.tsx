@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Role } from '../types'
 import { installDom, mount } from '../test/dom'
 
-const { auth, redFlags, redFlagCounts, redFlagAssignees, assignRedFlag } = vi.hoisted(() => ({
+const { auth, redFlags, redFlagCounts, redFlagAssignees, assignRedFlag, redFlagContact } = vi.hoisted(() => ({
+  redFlagContact: vi.fn(),
   auth: { role: 'clinical_supervisor' as Role },
   redFlags: vi.fn(),
   redFlagCounts: vi.fn(),
@@ -12,16 +13,19 @@ const { auth, redFlags, redFlagCounts, redFlagAssignees, assignRedFlag } = vi.ho
   assignRedFlag: vi.fn(),
 }))
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }))
-vi.mock('../api/admin', () => ({ adminApi: { redFlags, redFlagCounts, redFlagAssignees, assignRedFlag } }))
+vi.mock('../api/admin', () => ({ adminApi: { redFlags, redFlagCounts, redFlagAssignees, assignRedFlag, redFlagContact } }))
 
 const newAssigneeId = '1a111111-1111-4111-8111-111111111111'
 let assigneeName: string
+let canReveal: boolean
 
 beforeEach(() => {
   vi.resetModules()
   vi.stubEnv('VITE_API_MOCK', 'false')
   installDom()
   assigneeName = 'مشرف الاختبار'
+  canReveal = true
+  redFlagContact.mockReset().mockResolvedValue({ data: { patient_name: 'مريض اصطناعي للتواصل', patient_whatsapp: '+963 900 000 000' } })
   redFlagAssignees.mockReset().mockResolvedValue({ data: [{ id: newAssigneeId, name: 'مشرفة الاختبار الجديدة' }] })
   assignRedFlag.mockReset().mockImplementation(async () => { assigneeName = 'مشرفة الاختبار الجديدة' })
   redFlagCounts.mockReset().mockResolvedValue({ data: { open: { high: 1 } } })
@@ -29,8 +33,7 @@ beforeEach(() => {
     const closed = status === 'resolved'
     const flag = {
       id: closed ? 'closed-fixture' : 'open-fixture',
-      patient_name: closed ? 'مريض بلاغ مغلق' : 'مريض بلاغ مفتوح',
-      patient_whatsapp: '+963900000000',
+      description: closed ? 'وصف بلاغ مغلق' : 'وصف بلاغ مفتوح',
       status: closed ? 'resolved' : 'open',
       source: 'manual_support',
       type: 'safety',
@@ -42,8 +45,9 @@ beforeEach(() => {
     const data = closed ? [flag] : [flag, {
       ...flag,
       id: 'assigned-fixture',
-      patient_name: 'مريض بلاغ مسند',
+      description: 'وصف بلاغ مسند',
       status: 'assigned',
+      can_reveal_contact: canReveal,
       assignee_name: assigneeName,
       allowed_decisions: ['keep_hold'],
     }]
@@ -61,12 +65,12 @@ it('switches the supervisor to server-filtered closed cases with read-only notes
   const view = mount()
   try {
     await view.render(<RedFlags />)
-    expect(view.container.textContent).toContain('مريض بلاغ مفتوح')
+    expect(view.container.textContent).toContain('وصف بلاغ مفتوح')
     expect(view.container.textContent).toContain('تسجيل قرار المراجعة')
     const filter = view.container.querySelector<HTMLSelectElement>('select')!
     expect(filter.selectedOptions[0].textContent).toBe('مفتوحة')
     expect(filter.querySelector('option[value="resolved"]')?.textContent).toBe('مغلقة')
-    expect(view.container.textContent).toContain('مريض بلاغ مسند')
+    expect(view.container.textContent).toContain('وصف بلاغ مسند')
     const decisionButtons = [...view.container.querySelectorAll('button')]
       .filter(button => button.textContent === 'تسجيل قرار المراجعة')
     expect(decisionButtons).toHaveLength(2)
@@ -77,9 +81,9 @@ it('switches the supervisor to server-filtered closed cases with read-only notes
       filter.dispatchEvent(new Event('change', { bubbles: true }))
     })
     expect(redFlags).toHaveBeenLastCalledWith({ status: 'resolved', page: 1 })
-    expect(view.container.textContent).not.toContain('مريض بلاغ مفتوح')
-    expect(view.container.textContent).not.toContain('مريض بلاغ مسند')
-    expect(view.container.textContent).toContain('مريض بلاغ مغلق')
+    expect(view.container.textContent).not.toContain('وصف بلاغ مفتوح')
+    expect(view.container.textContent).not.toContain('وصف بلاغ مسند')
+    expect(view.container.textContent).toContain('وصف بلاغ مغلق')
     expect(view.container.textContent).toContain('طلب دعم عاجل من التطبيق')
     expect(view.container.querySelector('pre')?.textContent).toBe('ملاحظة سابقة.\n\nملاحظة رفع التعليق.')
     expect(view.container.querySelector('button, a, form')).toBeNull()
@@ -124,6 +128,58 @@ it('changes the assigned staff member by name without exposing UUIDs in labels',
     await act(async () => view.container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
     expect(assignRedFlag).toHaveBeenCalledWith('assigned-fixture', newAssigneeId)
     expect(view.container.textContent).toContain('المكلّف: مشرفة الاختبار الجديدة')
+  } finally {
+    await view.unmount()
+  }
+})
+
+const revealButtons = (root: HTMLElement) => [...root.querySelectorAll('button')].filter(button => button.textContent?.startsWith('إظهار بيانات التواصل'))
+
+it('reveals contact only on request, for the flag the server allows, and drops it once access ends', async () => {
+  auth.role = 'clinical_supervisor'
+  const { default: RedFlags } = await import('./RedFlags')
+  const view = mount()
+  try {
+    await view.render(<RedFlags />)
+    expect(redFlagContact).not.toHaveBeenCalled()
+    expect(view.container.innerHTML).not.toMatch(/مريض اصطناعي للتواصل|wa\.me/)
+    // الحالة غير المسندة إليه لا تعرض زر الكشف
+    expect(revealButtons(view.container)).toHaveLength(1)
+
+    await act(async () => revealButtons(view.container)[0].click())
+    expect(redFlagContact).toHaveBeenCalledTimes(1)
+    expect(redFlagContact).toHaveBeenCalledWith('assigned-fixture')
+    expect(view.container.textContent).toContain('مريض اصطناعي للتواصل')
+    expect(view.container.querySelector('a')?.getAttribute('href')).toBe('https://wa.me/963900000000')
+
+    // نُقل التكليف: الخادم لم يعد يسمح، فتسقط الهوية من الشاشة مع أول تحديث
+    canReveal = false
+    const filter = view.container.querySelector<HTMLSelectElement>('select')!
+    for (const value of ['resolved', 'open']) {
+      await act(async () => {
+        filter.value = value
+        filter.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    }
+    expect(view.container.innerHTML).not.toMatch(/مريض اصطناعي للتواصل|wa\.me|963900000000/)
+    expect(revealButtons(view.container)).toHaveLength(0)
+    expect(redFlagContact).toHaveBeenCalledTimes(1)
+  } finally {
+    await view.unmount()
+  }
+})
+
+it('shows nothing when the server refuses the disclosure', async () => {
+  auth.role = 'clinical_supervisor'
+  const { ApiError } = await import('../api/client')
+  redFlagContact.mockRejectedValue(new ApiError(403, 'Forbidden'))
+  const { default: RedFlags } = await import('./RedFlags')
+  const view = mount()
+  try {
+    await view.render(<RedFlags />)
+    await act(async () => revealButtons(view.container)[0].click())
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toBe('بيانات التواصل متاحة للمكلّف بالحالة النشطة فقط.')
+    expect(view.container.innerHTML).not.toMatch(/مريض اصطناعي للتواصل|wa\.me/)
   } finally {
     await view.unmount()
   }

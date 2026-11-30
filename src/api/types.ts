@@ -100,8 +100,8 @@ export interface ApiEmergencyResources {
 export interface ApiRedFlag {
   id: string
   patient_id: string
-  patient_name?: string | null
-  patient_whatsapp?: string | null
+  // لا هوية في القائمة ولا في البلاغ؛ تُكشف من مسار contact للمكلّف بالحالة النشطة فقط
+  can_reveal_contact?: boolean
   type: string
   source?: string | null
   priority: string
