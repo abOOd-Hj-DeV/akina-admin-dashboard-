@@ -9,7 +9,7 @@ import { API_MOCK, api, ApiError } from '../api/client'
 import { adminApi } from '../api/admin'
 import type {
   ApiAdminPatient, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAuditEntry, ApiDocument, ApiEmergencyResources,
-  ApiClinicalReport, ApiFaq, ApiFinanceSummary, ReportPeriod, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiWithdrawal,
+  ApiClinicalReport, ApiFaq, ApiFinanceSummary, ReportPeriod, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal,
   CreateUserBody, StaffAction, TherapistActionCode, WithdrawalAction, WithdrawalStatus,
 } from '../api/types'
 import type {
@@ -334,8 +334,8 @@ export const listAudit = () =>
 
 export const listFaqs = (): Promise<ApiFaq[]> =>
   API_MOCK ? wait([
-    { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.' },
-    { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.' },
+    { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.', is_published: true },
+    { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.', is_published: false },
   ]) : fetchPages(page => adminApi.faqs({ page }))
 
 export const getPatient = (id?: string | null): Promise<(Patient & { therapistName?: string | null }) | null> => {
@@ -474,6 +474,20 @@ export async function downloadDocument(doc: DocRequest) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const mockTicketDetail = (id: string): ApiSupportTicket => ({
+  id, user_id: 'P-1', type: 'technical', subject: mock.tickets.find(t => t.id === id)?.title ?? '', description: '',
+  has_attachment: false, status: 'open', assigned_to: null, created_at: '', updated_at: '', replies: [],
+})
+
+export const getTicket = (id: string): Promise<ApiSupportTicket> =>
+  API_MOCK ? wait(mockTicketDetail(id)) : adminApi.ticket(id).then(response => response.data)
+
+export const assignTicket = (id: string, userId: string) =>
+  API_MOCK ? wait(undefined) : adminApi.assignTicket(id, userId).then(() => undefined)
+
+export const replyTicket = (id: string, body: string) =>
+  API_MOCK ? wait(undefined) : adminApi.replyTicket(id, body).then(() => undefined)
+
 export const setTicketStatus = (id: string, status: string) =>
   API_MOCK ? wait(undefined) : adminApi.setTicketStatus(id, status)
 
@@ -485,3 +499,9 @@ export const decideRedFlag = (
   API_MOCK
     ? wait(mock.applyRedFlagDecision(id, decision, note))
     : adminApi.decideRedFlag(id, { decision, note }).then(response => response.data)
+
+export const listTherapistSwitches = (status: ApiTherapistSwitch['status']): Promise<ApiTherapistSwitch[]> =>
+  API_MOCK ? wait([]) : fetchPages(page => adminApi.therapistSwitches({ status, page }))
+
+export const reviewTherapistSwitch = (id: string, action: 'approve' | 'reject') =>
+  API_MOCK ? wait(undefined) : adminApi.reviewSwitch(id, action).then(() => undefined)

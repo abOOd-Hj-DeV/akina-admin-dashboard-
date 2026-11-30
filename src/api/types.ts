@@ -228,7 +228,8 @@ export interface ApiSupportTicket {
   created_at: string
   updated_at: string
   user?: { id: string; name: string; role?: ApiRole } | null
-  replies?: { id: string; body: string; sender_id: string; created_at: string }[]
+  /** SupportService::replyToArray — تُعاد في مسار التفاصيل فقط */
+  replies?: { id: string; user_id: string; from_staff: boolean; author_name: string | null; body: string; created_at: string }[] | null
 }
 
 /** DocumentRequestService::toArray (staff view) */
@@ -255,7 +256,8 @@ export interface ApiFaq {
   question: string
   answer: string
   sort_order?: number
-  is_active?: boolean
+  /** المنشور فقط يظهر في تطبيق المريض؛ المخفي يبقى في الإدارة */
+  is_published: boolean
 }
 
 /** WalletService::serializeWithdrawal — يرجع therapist_id فقط بدون كائن معالج */
@@ -357,3 +359,18 @@ export type CreateUserBody = {
   | { role: 'therapist'; therapist: { application_ref: string } }
   | { role: Exclude<ApiRole, 'therapist'>; email: string }
 )
+
+/** TherapistSwitchService::withNames — patient_name فارغ للمشرف السريري */
+export interface ApiTherapistSwitch {
+  id: string
+  patient_id: string
+  reason: string
+  status: 'requested' | 'approved' | 'rejected'
+  therapist_decision: 'accepted' | 'declined' | null
+  requested_at: string | null
+  decided_at: string | null
+  cancelled_session_ids: string[]
+  patient_name: string | null
+  old_therapist_name: string | null
+  new_therapist_name: string | null
+}

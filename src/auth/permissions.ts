@@ -34,7 +34,7 @@ export const MATRIX: Matrix = {
     therapists: m('full'), clinical: m('read'), payments: m('full'), withdrawals: m('full'),
     programs: m('full'), 'doc-requests': m('full'), 'red-flags': m('full'),
     reports: m('full'), audit: m('full'), settings: m('full'), tickets: m('full'),
-    faqs: m('full'), users: m('full'),
+    faqs: m('full'), users: m('full'), 'therapist-switches': m('full'),
   },
   admin: {
     dashboard: m('limited', 'ops'),
@@ -43,13 +43,14 @@ export const MATRIX: Matrix = {
     payments: m('full'), withdrawals: m('full'), programs: m('read'), 'doc-requests': m('full'),
     'red-flags': m('limited', 'alert'), reports: m('limited', 'ops'),
     audit: m('read'), tickets: m('read'), faqs: m('full'), users: m('full'),
+    'therapist-switches': m('full'),
   },
   clinical_supervisor: {
     dashboard: m('limited', 'clinical'),
     patients: m('limited', 'no-identity'), 'patient-profile': m('limited', 'no-identity'),
     clinical: m('full'), programs: m('full'), 'red-flags': m('full'),
     reports: m('limited', 'clinical'), tickets: m('read'), users: m('full'),
-    therapists: m('full'),
+    therapists: m('full'), 'therapist-switches': m('limited', 'no-identity'),
   },
   finance_partner: {
     dashboard: m('limited', 'earnings'),
@@ -94,6 +95,7 @@ export const NAV: { screen: Screen; label: string; icon: string }[] = [
   { screen: 'withdrawals', label: 'مراجعة طلبات السحب', icon: 'money' },
   { screen: 'clinical', label: 'الإشراف الإكلينيكي', icon: 'clinical' },
   { screen: 'red-flags', label: 'حالات الخطر', icon: 'flag' },
+  { screen: 'therapist-switches', label: 'طلبات تحويل المعالج', icon: 'users' },
   { screen: 'programs', label: 'مكتبة البرامج', icon: 'book' },
   { screen: 'doc-requests', label: 'طلبات الملفات', icon: 'file' },
   { screen: 'reports', label: 'التقارير', icon: 'chart' },

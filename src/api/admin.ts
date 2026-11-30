@@ -4,7 +4,7 @@ import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
   ApiAuditEntry, ApiClinicalReport, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment, ReportPeriod,
-  ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiWithdrawal, CreateUserBody,
+  ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
   TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
 
@@ -104,16 +104,16 @@ export const adminApi = {
     api.post(`/api/v1/admin/support/${id}/status`, { status }),
 
   // تبديل المعالج — + clinical_supervisor
-  therapistSwitches: () => api.get<Page<unknown>>('/api/v1/admin/therapist-switches'),
+  therapistSwitches: (f: { status?: ApiTherapistSwitch['status']; page?: number } = {}) =>
+    api.get<Page<ApiTherapistSwitch>>(`/api/v1/admin/therapist-switches${qs(f)}`),
   reviewSwitch: (id: string, action: 'approve' | 'reject', note?: string) =>
-    api.post(`/api/v1/admin/therapist-switches/${id}/review`, { action, note }, true),
+    api.post<{ data: ApiTherapistSwitch }>(`/api/v1/admin/therapist-switches/${id}/review`, { action, note }, true),
 
   // الأسئلة الشائعة — + content_manager
   faqs: (f: { page?: number } = {}) => api.get<Page<ApiFaq>>(`/api/v1/admin/faqs${qs(f)}`),
-  createFaq: (body: { question: string; answer: string; sort_order?: number }) => api.post('/api/v1/admin/faqs', body, true),
-  updateFaq: (id: string, body: Partial<{ question: string; answer: string; sort_order: number }>) =>
+  createFaq: (body: { question: string; answer: string; is_published: boolean; sort_order?: number }) => api.post('/api/v1/admin/faqs', body, true),
+  updateFaq: (id: string, body: Partial<{ question: string; answer: string; is_published: boolean; sort_order: number }>) =>
     api.put(`/api/v1/admin/faqs/${id}`, body),
-  deleteFaq: (id: string) => api.del(`/api/v1/admin/faqs/${id}`),
 
   // المستخدمون — + clinical_supervisor
   users: (f: { role?: string; search?: string; page?: number } = {}) =>
