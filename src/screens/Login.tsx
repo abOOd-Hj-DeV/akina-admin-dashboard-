@@ -17,7 +17,7 @@ const ROLES: { role: Role; desc: string }[] = [
   { role: 'super_admin', desc: 'وصول كامل لكل الأقسام' },
   { role: 'admin', desc: 'تشغيل + مالية جزئية — بدون سريري' },
   { role: 'clinical_supervisor', desc: 'سريري + تنبيهات — بدون مال وهوية' },
-  { role: 'finance_partner', desc: 'حوالاته وأرباحه فقط' },
+  { role: 'finance_partner', desc: 'تقارير مالية مجمعة فقط' },
   { role: 'support_agent', desc: 'حسابات + تذاكر — بدون علاج ومال' },
   { role: 'content_manager', desc: 'الأسئلة الشائعة فقط' },
 ]

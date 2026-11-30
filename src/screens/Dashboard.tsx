@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { activityFeed, countOpenRedFlags, getOverview, listDocRequests, listPayments, listTickets, listWithdrawals } from '../services/data'
+import { activityFeed, countOpenRedFlags, getOverview, listDocRequests, listPayments, listTickets } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { API_MOCK } from '../api/client'
-import { Badge, Btn, Card, DataState, DataValue, PageHeader, StatCard } from '../components/ui'
+import { Badge, Card, DataState, DataValue, PageHeader, StatCard } from '../components/ui'
 import Icon from '../components/Icon'
 import { Link } from 'react-router-dom'
 import { formatAdminDate } from '../lib/format-date'
@@ -22,7 +21,7 @@ const SHOW: Record<string, { kpis: number[]; queues: string[]; feed: boolean }> 
   super_admin: { kpis: [0, 1, 2, 3], queues: ['money', 'clinical', 'ops'], feed: true },
   admin: { kpis: [0, 1, 2, 3], queues: ['money', 'clinical', 'ops'], feed: true }, // أعداد حالات الخطر فقط عبر الإحصاءات
   clinical_supervisor: { kpis: [], queues: ['clinical'], feed: false },        // Red Flags فقط
-  finance_partner: { kpis: [], queues: ['money'], feed: false },                // بطاقة أرباحه فقط
+  finance_partner: { kpis: [], queues: [], feed: false },
   support_agent: { kpis: [], queues: ['tickets'], feed: false },                // تنبيهات فنية فقط
 }
 
@@ -54,8 +53,6 @@ export default function Dashboard() {
   const docRequests = docRequestState.data ?? []
   const ticketState = useAsync(view.queues.includes('tickets') ? listTickets : empty, [role])
   const tickets = ticketState.data ?? []
-  const withdrawalState = useAsync(role === 'finance_partner' ? listWithdrawals : empty, [role])
-  const withdrawals = withdrawalState.data ?? []
   const feedState = useAsync(view.feed ? activityFeed : empty, [role])
   const feed = feedState.data ?? []
 
@@ -94,29 +91,6 @@ export default function Dashboard() {
   ]
   const can = (s: Parameters<typeof access>[1]) => role && access(role, s).level !== 'denied'
   const actions = ACTIONS.filter((a) => can(a.to.slice(1) as never))
-  const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number } | null>(null)
-  useEffect(() => {
-    const updateCalendarMonth = () => {
-      const now = new Date()
-      const next = { year: now.getFullYear(), month: now.getMonth() }
-      setCalendarMonth((current) =>
-        current?.year === next.year && current.month === next.month ? current : next,
-      )
-    }
-    updateCalendarMonth()
-    const timer = window.setInterval(updateCalendarMonth, 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
-  const pendingEarnings = withdrawals
-    .filter((withdrawal) => {
-      const date = new Date(withdrawal.date)
-      return withdrawal.status === 'pending'
-        && !Number.isNaN(date.getTime())
-        && calendarMonth !== null
-        && date.getFullYear() === calendarMonth.year
-        && date.getMonth() === calendarMonth.month
-    })
-    .reduce((sum, withdrawal) => sum + withdrawal.amount, 0)
 
   return (
     <>
@@ -143,23 +117,27 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <h2 className="mt-6 font-['IBM_Plex_Sans_Arabic'] text-[18px] font-normal leading-6 tracking-[-0.54px] text-[#101828]">قوائم الانتظار المباشرة</h2>
-      <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
-        {QUEUES.filter((q) => view.queues.includes(q.kind)).map((q) => (
-          <Link key={q.label} to={q.to} className="no-underline">
-            <Card className="flex items-center gap-4 transition hover:border-[#1d919e]">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f7f7f7] text-[#135e66]"><Icon name={q.icon} size={22} /></div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 text-[16px] font-semibold text-[#0a0a0a]">
-                  {q.label}
-                  <Badge tone={q.badge}><DataValue loading={q.loading} error={q.error} value={q.count} /></Badge>
-                </div>
-                <div className="text-[12px] text-[#657381]">{q.sub}</div>
-              </div>
-            </Card>
-          </Link>
-        ))}
-      </div>
+      {view.queues.length > 0 && (
+        <section>
+          <h2 className="mt-6 font-['IBM_Plex_Sans_Arabic'] text-[18px] font-normal leading-6 tracking-[-0.54px] text-[#101828]">قوائم الانتظار المباشرة</h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {QUEUES.filter((q) => view.queues.includes(q.kind)).map((q) => (
+              <Link key={q.label} to={q.to} className="no-underline">
+                <Card className="flex items-center gap-4 transition hover:border-[#1d919e]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f7f7f7] text-[#135e66]"><Icon name={q.icon} size={22} /></div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 text-[16px] font-semibold text-[#0a0a0a]">
+                      {q.label}
+                      <Badge tone={q.badge}><DataValue loading={q.loading} error={q.error} value={q.count} /></Badge>
+                    </div>
+                    <div className="text-[12px] text-[#657381]">{q.sub}</div>
+                  </div>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {view.feed && (
         <>
@@ -198,15 +176,7 @@ export default function Dashboard() {
       )}
       {role === 'finance_partner' && (
         <Card className="mt-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-[12px] text-[#657381]">أرباحك المعلقة هذا الشهر</div>
-              <div className="mt-1 text-[24px] font-semibold text-[#135e66]">
-                {API_MOCK ? '8,940 SR' : <DataValue loading={withdrawalState.loading} error={withdrawalState.error} value={`${pendingEarnings.toLocaleString('en-US')} SR`} />}
-              </div>
-            </div>
-            <Btn>طلب تصفية</Btn>
-          </div>
+          <Link to="/reports" className="font-semibold text-[#135e66]">عرض التقارير المالية المجمعة</Link>
         </Card>
       )}
     </>
