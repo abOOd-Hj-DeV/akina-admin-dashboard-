@@ -166,7 +166,7 @@ export default function Shell() {
               className="icon-button logout-button"
               aria-label="تسجيل الخروج"
               title="تسجيل الخروج"
-              onClick={() => { logout(); nav('/login') }}
+              onClick={() => { logout(); nav('/login', { replace: true }) }}
             >
               <Icon name="logout" />
             </button>

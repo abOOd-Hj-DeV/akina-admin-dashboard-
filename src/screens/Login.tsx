@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { CountryCode } from 'libphonenumber-js/min'
 import { useAuth } from '../auth/AuthContext'
 import { homeFor, ROLE_LABELS } from '../auth/permissions'
@@ -10,8 +10,8 @@ import { useCountdown } from '../hooks/useCountdown'
 import { useFieldErrors } from '../hooks/useFieldErrors'
 import type { Role } from '../types'
 import Icon from '../components/Icon'
+import GuestOnly from '../components/GuestOnly'
 import PhoneInput, { FieldError } from '../components/PhoneInput'
-import SessionRecovery from '../components/SessionRecovery'
 
 const ROLES: { role: Role; desc: string }[] = [
   { role: 'super_admin', desc: 'وصول كامل لكل الأقسام' },
@@ -26,8 +26,13 @@ type Field = 'whatsapp_number' | 'password' | 'otp'
 const field = 'w-full rounded-xl border px-4 py-3 text-[14px] outline-none focus:border-[#1d919e]'
 
 export default function Login() {
-  const { role, ready, login, apiLogin, apiVerify2fa, apiResend2fa } = useAuth()
+  return <GuestOnly><LoginForm /></GuestOnly>
+}
+
+function LoginForm() {
+  const { login, apiLogin, apiVerify2fa, apiResend2fa } = useAuth()
   const nav = useNavigate()
+  const { state } = useLocation()
   const [wa, setWa] = useState('')
   const [country, setCountry] = useState<CountryCode>(DEFAULT_COUNTRY)
   const [e164, setE164] = useState('')
@@ -112,8 +117,8 @@ export default function Login() {
     }, 'تعذّر إعادة الإرسال')
   }
 
-  if (!ready) return <SessionRecovery />
-  if (role && !API_MOCK) return <Navigate to={`/${homeFor(role)}`} replace />
+  const notice = state?.notice === 'activated' ? 'تم تفعيل الحساب. يمكنك الآن تسجيل الدخول.'
+    : state?.notice === 'password-reset' ? 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.' : ''
 
   return (
     <div className="auth-page">
@@ -130,6 +135,7 @@ export default function Login() {
         <p className="mt-4 rounded-xl bg-[#c7e4e7]/50 px-4 py-2.5 text-[12px] font-medium text-[#135e66]">
           <Icon name="lock" size={14} className="ms-1 inline" /> منطقة مقيدة — جميع محاولات الدخول مسجلة وتخضع للمراجعة (رمز تحقق عبر واتساب)
         </p>
+        {notice && !otpStep && <p role="status" className="mt-3 rounded-xl bg-[#c7e4e7]/50 px-4 py-3 text-sm text-[#135e66]">{notice}</p>}
         {otpStep ? (
           <form className="mt-6 space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); verify() }}>
             <div>

@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import Shell from './components/Shell'
 import Guard from './components/Guard'
+import GuestOnly from './components/GuestOnly'
 import Login from './screens/Login'
 import Activate from './screens/Activate'
 import ForgotPassword from './screens/ForgotPassword'
@@ -50,8 +51,10 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/activate" element={<Activate />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route element={<GuestOnly><Outlet /></GuestOnly>}>
+            <Route path="/activate" element={<Activate />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+          </Route>
           <Route element={<Shell />}>
             {ROUTES.map((r) => (
               <Route key={r.screen} path={`/${r.screen}`} element={<Guard screen={r.screen}>{r.el}</Guard>} />

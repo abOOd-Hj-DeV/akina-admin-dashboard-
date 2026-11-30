@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import type { CountryCode } from 'libphonenumber-js/min'
 import { forgotPasswordApi, resetPasswordApi } from '../api/auth'
 import { describeAuthError } from '../api/errors'
@@ -78,17 +78,13 @@ export default function ForgotPassword() {
     }, 'تعذّر تغيير كلمة المرور')
   }
 
+  if (step === 'done') return <Navigate to="/login" replace state={{ notice: 'password-reset' }} />
+
   return (
     <div className="auth-page">
       <div className="relative w-full max-w-lg rounded-3xl border border-white/70 bg-white/80 p-8 shadow-xl backdrop-blur-md">
         <h1 className="text-[24px] font-bold text-[#0a0a0a]">استعادة كلمة المرور</h1>
         <p className="mt-1 text-[12px] text-[#657381]">اطلب رمز استعادة من 6 أرقام عبر واتساب، ثم اختر كلمة مرور جديدة إذا وصلك الرمز.</p>
-        {step === 'done' && (
-          <div className="mt-6 space-y-4">
-            <p className="rounded-xl bg-[#c7e4e7]/50 px-4 py-3 text-[14px] font-medium text-[#135e66]">تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.</p>
-            <Link to="/login" className="teal-button w-full no-underline">تسجيل الدخول</Link>
-          </div>
-        )}
         {step === 'phone' && (
           <form className="mt-6 space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); requestCode() }}>
             <PhoneInput
@@ -100,7 +96,7 @@ export default function ForgotPassword() {
             />
             {errors.form && <p role="alert" className="rounded-xl bg-red-50 px-4 py-2 text-[12px] font-medium text-[#fd4438]">{errors.form}</p>}
             <button type="submit" disabled={busy} className="teal-button w-full">{busy ? 'جارٍ الإرسال…' : 'إرسال الرمز'}</button>
-            <Link to="/login" className="block text-center text-[12px] text-[#657381]">العودة لتسجيل الدخول</Link>
+            <Link to="/login" replace className="block text-center text-[12px] text-[#657381]">العودة لتسجيل الدخول</Link>
           </form>
         )}
         {step === 'reset' && (
