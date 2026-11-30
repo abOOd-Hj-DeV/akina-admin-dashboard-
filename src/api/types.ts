@@ -279,6 +279,7 @@ export interface ApiWithdrawal {
   id: string
   therapist_id: string
   amount: number
+  currency?: string
   status: WithdrawalStatus
   payout_details?: { method?: string; account?: string; holder_name?: string | null } | null
   note?: string | null

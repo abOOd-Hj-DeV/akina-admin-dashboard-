@@ -11,13 +11,16 @@ vi.mock('../auth/AuthContext', () => ({
 }))
 
 const path = '/api/v1/admin/withdrawals'
+const financePath = '/api/v1/admin/finance/summary'
+const noteError = 'يرجى تصحيح ملاحظة المراجعة.'
 const fetchApi = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
 const withdrawals = [
   { id: 'approve-row', status: 'pending', payout_details: { method: 'bank_transfer', holder_name: 'اسم تجريبي', account: 'TEST-1234' } },
   { id: 'reject-row', status: 'pending', payout_details: { method: 'paypal', account: 'sample@example.test' } },
   { id: 'paid-row', status: 'approved', payout_details: { method: 'wise', account: 'wise@example.test' } },
 ]
-let rows: typeof withdrawals
+let rows: (typeof withdrawals[number] & { currency?: string })[]
+let rejectNote: boolean
 
 beforeEach(() => {
   vi.resetModules()
@@ -27,8 +30,10 @@ beforeEach(() => {
   auth.role = 'admin'
   window.history.replaceState({}, '', '/withdrawals')
   rows = withdrawals.map(row => ({ ...row }))
+  rejectNote = false
   fetchApi.mockReset().mockImplementation(async (url, init) => {
     if (url === '/api/v1/admin/notifications') return Response.json({ data: [] })
+    if (url === financePath) return Response.json({ data: { currency: 'EUR' } })
     if (url.startsWith(`${path}?`)) {
       const status = new URL(url, 'http://localhost').searchParams.get('status') ?? 'pending'
       const data = rows.filter(row => row.status === status).map(row => ({
@@ -37,6 +42,7 @@ beforeEach(() => {
       return Response.json({ data, pagination: { current_page: 1, last_page: 1, total: data.length } })
     }
     if (url.endsWith('/review')) {
+      if (rejectNote) return Response.json({ message: 'Validation failed', errors: { note: [noteError] } }, { status: 422 })
       const row = rows.find(item => url === `${path}/${item.id}/review`)!
       const { action } = JSON.parse(String(init?.body))
       row.status = action === 'paid' ? 'paid' : `${action}d`
@@ -59,6 +65,53 @@ const click = (scope: HTMLElement, label: string) => act(async () => {
 })
 
 const showPayout = 'إظهار بيانات الدفع'
+
+it.each([true, false])('uses withdrawal currency before the summary fallback (some currency missing: %s)', async missing => {
+  rows[0].currency = 'JPY'
+  if (!missing) rows[1].currency = 'CAD'
+  const { default: App } = await import('../App')
+  const view = mount()
+  try {
+    await view.render(<App />)
+    const amounts = Array.from(view.container.querySelectorAll('strong')).map(amount => amount.textContent)
+    const formatted = (25).toLocaleString('ar', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    expect(amounts).toContain(`${formatted} JPY`)
+    expect(amounts).toContain(`${formatted} ${missing ? 'EUR' : 'CAD'}`)
+    expect(fetchApi.mock.calls.filter(([url]) => url === financePath)).toHaveLength(missing ? 1 : 0)
+  } finally {
+    await view.unmount()
+  }
+})
+
+it.each(['موافقة', 'رفض', 'تسجيل الدفع'])('shows the server’s note error under the field on 422 when reviewing with %s', async action => {
+  rejectNote = true
+  const { default: App } = await import('../App')
+  const view = mount()
+  try {
+    await view.render(<App />)
+    if (action === 'تسجيل الدفع') {
+      const status = view.container.querySelector<HTMLSelectElement>('select')!
+      await act(async () => {
+        status.value = 'approved'
+        status.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    }
+    await click(view.container, action)
+    const note = view.container.querySelector('textarea')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, 'ملاحظة تجريبية')
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(view.container, 'تأكيد')
+    const error = note.parentElement?.nextElementSibling
+    expect(error?.textContent).toBe(noteError)
+    expect(note.getAttribute('aria-describedby')).toBe(error?.id)
+    expect(view.container.textContent).not.toContain('تعذّرت مراجعة طلب السحب')
+    expect(note.value).toBe('ملاحظة تجريبية')
+  } finally {
+    await view.unmount()
+  }
+})
 
 function expectPayoutHidden(scope: HTMLElement) {
   for (const { payout_details } of withdrawals) {

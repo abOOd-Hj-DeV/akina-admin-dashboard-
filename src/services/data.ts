@@ -134,6 +134,7 @@ export interface Withdrawal {
   id: string
   therapist: string
   amount: number
+  currency?: string
   status: WithdrawalStatus
   date: string
   payout: ApiWithdrawal['payout_details']
@@ -141,7 +142,7 @@ export interface Withdrawal {
 }
 const mapWithdrawal = (w: ApiWithdrawal): Withdrawal => ({
   id: w.id, therapist: w.therapist_id,
-  amount: Number(w.amount), status: w.status, date: w.created_at,
+  amount: Number(w.amount), currency: w.currency?.trim(), status: w.status, date: w.created_at,
   payout: w.payout_details, note: w.note,
 })
 

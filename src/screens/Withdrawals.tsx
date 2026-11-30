@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { ApiError } from '../api/client'
 import type { WithdrawalAction, WithdrawalStatus } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
 import { Badge, Btn, Card, DataState, PageHeader } from '../components/ui'
 import { useAsync } from '../hooks/useAsync'
 import { formatAdminDate } from '../lib/format-date'
-import { listWithdrawals, reviewWithdrawal } from '../services/data'
+import { getFinanceSummary, listWithdrawals, reviewWithdrawal } from '../services/data'
 
 const statuses = {
   pending: { label: 'قيد المراجعة', tone: 'amber' },
@@ -43,31 +44,43 @@ function WithdrawalReview() {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
+  const [noteError, setNoteError] = useState('')
+  const noteErrorId = useId()
   const [updated, setUpdated] = useState<string[]>([])
+  const current = list.filter(row => !updated.includes(row.id))
+  const needsCurrency = current.some(row => !row.currency)
+  const { data: financeSummary } = useAsync(
+    () => needsCurrency ? getFinanceSummary() : Promise.resolve(undefined),
+    [needsCurrency],
+    { interval: 0 },
+  )
 
   const start = (id: string, action: WithdrawalAction) => {
     setSelected({ id, action, showPayout: false })
     setNote('')
     setErrorMessage('')
+    setNoteError('')
   }
   const submit = async () => {
     const reason = note.trim()
     if (busy || !selected || (selected.action === 'reject' && !reason) || reason.length > 1000) return
     setBusy(true)
     setErrorMessage('')
+    setNoteError('')
     try {
       await reviewWithdrawal(selected.id, selected.action, reason || undefined)
       setUpdated(current => [...current, selected.id])
       setSelected(null)
       await reload()
-    } catch {
-      setErrorMessage('تعذّرت مراجعة طلب السحب. تحقق من حالته قبل إعادة المحاولة.')
+    } catch (cause) {
+      const message = cause instanceof ApiError && cause.status === 422 ? cause.errors?.note?.[0] : undefined
+      if (message) setNoteError(message)
+      else setErrorMessage('تعذّرت مراجعة طلب السحب. تحقق من حالته قبل إعادة المحاولة.')
     } finally {
       setBusy(false)
     }
   }
 
-  const current = list.filter(row => !updated.includes(row.id))
   return (
     <>
       <PageHeader title="مراجعة طلبات السحب" />
@@ -89,7 +102,7 @@ function WithdrawalReview() {
           <Card key={row.id} className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               <Badge tone={statuses[row.status].tone}>{statuses[row.status].label}</Badge>
-              <strong>{row.amount.toLocaleString('ar', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+              <strong><bdi>{row.amount.toLocaleString('ar', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}{row.currency || financeSummary?.currency}</bdi></strong>
               <time dateTime={row.date}>{formatAdminDate(row.date)}</time>
             </div>
             <dl className="grid gap-2 break-words text-sm sm:grid-cols-2">
@@ -117,8 +130,10 @@ function WithdrawalReview() {
                 <label className="block text-sm">
                   {selected.action === 'reject' ? 'سبب الرفض' : 'ملاحظة المراجعة (اختيارية)'}
                   <textarea value={note} disabled={busy} required={selected.action === 'reject'} maxLength={1000}
-                    onChange={e => setNote(e.target.value)} className="mt-1 block w-full rounded-xl border border-line-strong p-2" />
+                    aria-invalid={noteError ? true : undefined} aria-describedby={noteError ? noteErrorId : undefined}
+                    onChange={e => { setNote(e.target.value); setNoteError('') }} className="mt-1 block w-full rounded-xl border border-line-strong p-2" />
                 </label>
+                {noteError && <p id={noteErrorId} role="alert" className="text-sm text-red-700">{noteError}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm">{actions[selected.action]}</span>
                   <Btn type="submit" tone={selected.action === 'reject' ? 'danger-soft' : 'green'}
