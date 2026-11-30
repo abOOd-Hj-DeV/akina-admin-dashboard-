@@ -385,6 +385,12 @@ const mapProgram = (p: ApiProgram): Program => ({
   status: 'منشور',
 })
 
+/** مكتبة البرامج بوحداتها كما يحفظها الخادم — مصدر المعاينة والتحرير */
+export const listProgramLibrary = (): Promise<ApiProgram[]> =>
+  API_MOCK
+    ? wait(mock.programs.map(p => ({ id: p.id, name: p.title, is_core: p.kind === 'أساسي', modules_count: p.modules, modules: [] })))
+    : fetchPages(page => adminApi.programs({ page }))
+
 export const listPrograms = () =>
   API_MOCK ? wait(mock.programs) : fetchPages(page => adminApi.programs({ page })).then(rows => rows.map(mapProgram))
 

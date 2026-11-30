@@ -322,13 +322,27 @@ export interface ApiAuditEntry {
   actor?: { id: string | null; name: string | null; role: ApiRole | null }
 }
 
-/** ProgramService::serialize — name/is_core بدون status */
+/** ProgramService::moduleToArray */
+export interface ApiProgramModule {
+  id: string
+  program_id: string
+  title: string
+  description: string
+  content_type: 'text' | 'video'
+  body: string | null
+  media_url?: string | null
+  order: number
+  is_hideable?: boolean
+}
+
+/** ProgramService::toArray — name/is_core بدون status */
 export interface ApiProgram {
   id: string
   name: string
   description?: string
   is_core: boolean
   modules_count?: number
+  modules?: ApiProgramModule[]
   created_at?: string
   updated_at?: string
 }

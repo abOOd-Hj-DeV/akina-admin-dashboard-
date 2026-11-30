@@ -4,7 +4,7 @@ import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
   ApiAuditEntry, ApiClinicalReport, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment, ReportPeriod,
-  ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
+  ApiEmergencyResources, ApiProgram, ApiProgramModule, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
   TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
 
@@ -80,6 +80,10 @@ export const adminApi = {
   updateProgram: (id: string, body: Partial<{ name: string; description: string; is_core: boolean }>) =>
     api.put<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}`, body),
   deleteProgram: (id: string) => api.del(`/api/v1/admin/programs/${id}`),
+  createProgramModule: (programId: string, body: { title: string; description: string; content_type: 'text' | 'video'; body?: string }) =>
+    api.post<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules`, body, true),
+  updateProgramModule: (programId: string, moduleId: string, body: Partial<{ title: string; description: string; body: string }>) =>
+    api.put<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules/${moduleId}`, body),
   packages: () => api.get<Page<unknown>>('/api/v1/admin/packages'),
 
   // طلبات الملفات — admin, super_admin فقط
