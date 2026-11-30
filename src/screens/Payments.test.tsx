@@ -1,12 +1,20 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ApiPayment } from '../api/types'
 import { installDom, mount } from '../test/dom'
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ role: 'admin' }) }))
 
 const id = '1a111111-1111-4111-8111-111111111111'
 const path = `payment-proofs/${id}/example.png`
+const secondId = '2b222222-2222-4222-8222-222222222222'
+const row: Pick<ApiPayment, 'id' | 'status' | 'patient_name' | 'amount' | 'proof_file_path' | 'created_at'> = {
+  id, status: 'pending', patient_name: 'مريض تجريبي', amount: '23.00',
+  proof_file_path: path, created_at: '2026-01-01T00:00:00Z',
+}
+const page = (rows: typeof row[]) =>
+  Response.json({ data: rows, pagination: { current_page: 1, last_page: 1, total: rows.length } })
 const payments = '/api/v1/admin/payments'
 const fetchApi = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
 
@@ -16,10 +24,7 @@ beforeEach(() => {
   vi.stubEnv('VITE_API_URL', '')
   vi.stubEnv('VITE_API_MOCK', 'false')
   fetchApi.mockReset().mockImplementation(async url => {
-    if (url === `${payments}?page=1`) return Response.json({ data: [{
-      id, status: 'pending', patient_name: 'مريض تجريبي', amount: '23.00',
-      proof_file_path: path, created_at: '2026-01-01T00:00:00Z',
-    }], pagination: { current_page: 1, last_page: 1, total: 1 } })
+    if (url === `${payments}?page=1`) return page([row])
     if (url === `/api/v1/files/download/${path}`) return new Response('preview', { headers: { 'Content-Type': 'image/png' } })
     if (url === `${payments}/${id}/review`) return Response.json({})
     throw new Error('Unexpected request')
@@ -58,6 +63,41 @@ it('previews the protected proof without displaying its path', async () => {
     }))
     expect(makeUrl).toHaveBeenCalled()
     expect(view.container.querySelector('img')?.getAttribute('src')).toBe('blob:preview')
+  } finally {
+    await view.unmount()
+  }
+})
+
+it('closes and revokes the first receipt after approval while another payment remains actionable', async () => {
+  fetchApi.mockResolvedValueOnce(page([row, { ...row, id: secondId, patient_name: 'مريض آخر', proof_file_path: null }]))
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:first-receipt')
+  const revoke = vi.spyOn(URL, 'revokeObjectURL')
+  const view = await mountPayments()
+  try {
+    await view.click('عرض الإيصال')
+    const approve = Array.from(view.container.querySelectorAll('button')).filter(button => button.textContent?.trim() === 'الموافقة وتفعيل الاشتراك')
+    await act(async () => approve[0].click())
+    expect(view.container.querySelector('img')).toBeNull()
+    expect(revoke).toHaveBeenCalledWith('blob:first-receipt')
+    expect(approve[1].disabled).toBe(false)
+  } finally {
+    await view.unmount()
+  }
+})
+
+it('labels a receipt with its owner and closes it when rejection starts for a different payment', async () => {
+  fetchApi.mockResolvedValueOnce(page([row, { ...row, id: secondId, patient_name: 'مريض آخر', proof_file_path: null }]))
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:first-receipt')
+  const view = await mountPayments()
+  try {
+    await view.click('عرض الإيصال')
+    const preview = view.container.querySelector<HTMLElement>('[aria-label^="إيصال الحوالة"]')
+    const reject = Array.from(view.container.querySelectorAll('button')).filter(button => button.textContent?.trim() === 'رفض')
+    await act(async () => reject[1].click())
+    expect(view.container.querySelector('textarea')).not.toBeNull()
+    expect(view.container.querySelector('img')).toBeNull()
+    expect(preview?.textContent).toContain(id)
+    expect(preview?.textContent).toContain(row.patient_name)
   } finally {
     await view.unmount()
   }

@@ -12,7 +12,9 @@ export default function Payments() {
   return role && access(role, 'payments').level === 'full' ? <PaymentReview /> : null
 }
 
-function ProofPreview({ blob, onClose }: { blob: Blob; onClose: () => void }) {
+function ProofPreview({ blob, paymentId, patientName, onClose }: {
+  blob: Blob; paymentId: string; patientName: string; onClose: () => void
+}) {
   const attachPreview = useCallback((element: HTMLImageElement | HTMLIFrameElement | null) => {
     if (!element) return
     const url = URL.createObjectURL(blob)
@@ -20,12 +22,15 @@ function ProofPreview({ blob, onClose }: { blob: Blob; onClose: () => void }) {
     return () => URL.revokeObjectURL(url)
   }, [blob])
   return (
-    <Card className="mb-4 space-y-2">
-      <Btn tone="ghost" onClick={onClose}>إغلاق الإيصال</Btn>
+    <section aria-label={`إيصال الحوالة ${paymentId} — ${patientName}`} className="w-full space-y-2 border-t border-line-strong pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">إيصال الحوالة <bdi>{paymentId}</bdi> — {patientName}</h3>
+        <Btn tone="ghost" onClick={onClose}>إغلاق الإيصال</Btn>
+      </div>
       {blob.type === 'application/pdf'
         ? <iframe ref={attachPreview} title="إيصال الدفع" className="h-96 w-full" />
         : <img ref={attachPreview} alt="إيصال الدفع" className="max-h-96 max-w-full" />}
-    </Card>
+    </section>
   )
 }
 
@@ -37,15 +42,23 @@ function PaymentReview() {
   const [busy, setBusy] = useState(false)
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [note, setNote] = useState('')
-  const [proof, setProof] = useState<Blob | null>(null)
+  const [proof, setProof] = useState<{ paymentId: string; blob: Blob } | null>(null)
+
+  const startRejection = (id: string) => {
+    setProof(current => current?.paymentId === id ? current : null)
+    setRejecting(id)
+    setNote('')
+  }
 
   const act = async (id: string, action: 'approve' | 'reject') => {
     const reason = action === 'reject' ? note.trim() : undefined
     if (busy || (action === 'reject' && (!reason || reason.length > 500))) return
+    setProof(current => current?.paymentId === id ? current : null)
     setErr(null)
     setBusy(true)
     try {
       await reviewPayment(id, action, reason)
+      setProof(null)
       setDone((d) => ({ ...d, [id]: action === 'approve' ? 'approved' : 'rejected' }))
       setRejecting(null)
       setNote('')
@@ -55,7 +68,7 @@ function PaymentReview() {
       setBusy(false)
     }
   }
-  const showProof = async (path: string) => {
+  const showProof = async (paymentId: string, path: string) => {
     setErr(null)
     setProof(null)
     setBusy(true)
@@ -65,7 +78,7 @@ function PaymentReview() {
         setErr('نوع ملف الإيصال غير مدعوم.')
         return
       }
-      setProof(blob)
+      setProof({ paymentId, blob })
     } catch {
       setErr('تعذّر عرض الإيصال.')
     } finally {
@@ -79,7 +92,6 @@ function PaymentReview() {
     <>
       <PageHeader title="مراجعة الحوالات" />
       {err && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-700">{err}</p>}
-      {proof && <ProofPreview blob={proof} onClose={() => setProof(null)} />}
       <Banner tone="amber"><Icon name="clock" size={14} className="ms-1 inline" /> متوسط وقت التحقق: 12 ساعة — <DataValue loading={loading} error={error} value={pending.length} /> حوالة بانتظار المراجعة</Banner>
 
       <div className="space-y-4">
@@ -101,7 +113,7 @@ function PaymentReview() {
                   <span className="font-bold text-[#135e66]">{p.amount}</span>
                   <span>{p.plan}</span>
                   <span>{formatAdminDate(p.date)}</span>
-                  {receipt && <Btn tone="ghost" disabled={busy} onClick={() => void showProof(receipt)}>عرض الإيصال</Btn>}
+                  {receipt && <Btn tone="ghost" disabled={busy} onClick={() => void showProof(p.id, receipt)}>عرض الإيصال</Btn>}
                 </div>
               </div>
               {!state && p.status !== 'تمت الموافقة' && p.status !== 'مرفوض' && (
@@ -109,10 +121,13 @@ function PaymentReview() {
                   <Btn tone="green" disabled={busy || rejecting === p.id} onClick={() => void act(p.id, 'approve')} className="px-3 py-2 text-[12px]">
                     الموافقة وتفعيل الاشتراك
                   </Btn>
-                  <Btn tone="danger-soft" disabled={busy || rejecting === p.id} onClick={() => { setRejecting(p.id); setNote('') }} className="px-3 py-2 text-[12px]">
+                  <Btn tone="danger-soft" disabled={busy || rejecting === p.id} onClick={() => startRejection(p.id)} className="px-3 py-2 text-[12px]">
                     رفض
                   </Btn>
                 </div>
+              )}
+              {proof?.paymentId === p.id && (
+                <ProofPreview blob={proof.blob} paymentId={p.id} patientName={p.patientName} onClose={() => setProof(null)} />
               )}
               {rejecting === p.id && (
                 <form className="w-full space-y-2" onSubmit={e => { e.preventDefault(); void act(p.id, 'reject') }}>
