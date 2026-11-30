@@ -3,7 +3,7 @@ import { api } from './client'
 import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
-  ApiAuditEntry, ApiDocument, ApiFaq, ApiOverview, ApiPayment,
+  ApiAuditEntry, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment,
   ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiWithdrawal, CreateUserBody,
   TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
@@ -46,6 +46,8 @@ export const adminApi = {
     api.get<Page<ApiWithdrawal>>(`/api/v1/admin/withdrawals${qs({ page, status })}`),
   reviewWithdrawal: (id: string, action: WithdrawalAction, note?: string) =>
     api.post(`/api/v1/admin/withdrawals/${id}/review`, { action, note }, true),
+
+  financeSummary: () => api.get<{ data: ApiFinanceSummary }>('/api/v1/admin/finance/summary'),
 
   // الرايات الحمراء — + clinical_supervisor
   redFlags: (f: { status?: string; priority?: string; type?: string; page?: number } = {}) =>

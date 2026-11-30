@@ -5,13 +5,28 @@ import { MemoryRouter } from 'react-router-dom'
 import type { Role } from '../types'
 import { installDom, mount } from '../test/dom'
 
-const services = vi.hoisted(() => ({
-  getOverview: vi.fn(),
-  listWithdrawals: vi.fn(),
-}))
 const auth = vi.hoisted(() => ({ role: 'finance_partner' as Role | null }))
+const fetchApi = vi.fn()
+const financeUrl = '/api/v1/admin/finance/summary'
 
-vi.mock('../services/data', () => services)
+const summary = {
+  currency: 'USD',
+  payments: {
+    approved: { count: 2, amount: '135.50' },
+    pending: { count: 3, amount: '57.00' },
+    rejected: { count: 1, amount: '13.00' },
+  },
+  subscriptions: { approved: 2, pending: 3 },
+  withdrawals: {
+    pending: { count: 1, amount: '20.00' },
+    approved: { count: 0, amount: '0.00' },
+    rejected: { count: 0, amount: '0.00' },
+    paid: { count: 1, amount: '18.00' },
+  },
+  daily: [{ date: '2026-01-04', approved_amount: '15.50' }],
+  monthly: [{ month: '2026-01', approved_amount: '135.50' }],
+}
+
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ role: auth.role }) }))
 
 function deferred<T>() {
@@ -27,16 +42,19 @@ beforeEach(() => {
   vi.stubEnv('VITE_API_MOCK', 'false')
   installDom()
   auth.role = 'finance_partner'
-  services.getOverview.mockReset().mockResolvedValue(null)
-  services.listWithdrawals.mockReset().mockResolvedValue([])
+  fetchApi.mockReset().mockImplementation(async (url: string) => {
+    if (url === financeUrl) return Response.json({ data: summary })
+    return Response.json({}, { status: 403 })
+  })
+  vi.stubGlobal('fetch', fetchApi)
 })
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
-describe('Reports withdrawal data states', () => {
+describe('Financial summary reports', () => {
   it('shows placeholders instead of zero counts and amounts while loading and after failure', async () => {
-    const withdrawals = deferred<never[]>()
-    services.listWithdrawals.mockReturnValue(withdrawals.promise)
+    const request = deferred<Response>()
+    fetchApi.mockReturnValue(request.promise)
     const { default: Reports } = await import('./Reports')
     const view = mount()
     await view.render(<MemoryRouter><Reports /></MemoryRouter>)
@@ -46,12 +64,29 @@ describe('Reports withdrawal data states', () => {
     expect(view.container.textContent).not.toContain('0 SR')
 
     await act(async () => {
-      withdrawals.reject(new Error('withdrawals unavailable'))
-      await withdrawals.promise.catch(() => undefined)
+      request.reject(new Error('summary unavailable'))
+      await request.promise.catch(() => undefined)
     })
     expect(view.container.textContent).toContain('—')
     expect(view.container.textContent).not.toContain('0 عملية')
     expect(view.container.textContent).not.toContain('0 SR')
     await view.unmount()
+  })
+
+  it('gets only aggregates for the finance partner and uses the API currency and totals', async () => {
+    const { default: Reports } = await import('./Reports')
+    const view = mount()
+    try {
+      await view.render(<MemoryRouter><Reports /></MemoryRouter>)
+      expect(fetchApi.mock.calls.map(([url]) => url)).toEqual([financeUrl])
+      expect(view.container.textContent).toContain('135.50 USD')
+      expect(view.container.textContent).toContain('57.00 USD')
+      expect(view.container.textContent).toContain('15.50 USD')
+      expect(view.container.textContent).toContain('18.00 USD')
+      expect(view.container.textContent).not.toContain(' SR')
+      expect(view.container.querySelectorAll('table')).toHaveLength(2)
+    } finally {
+      await view.unmount()
+    }
   })
 })

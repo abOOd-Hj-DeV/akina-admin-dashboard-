@@ -12,7 +12,7 @@ import { formatAdminDate } from '../lib/format-date'
 const DEMO_KPIS = [
   { icon: <Icon name="users" size={22} />, label: 'المرضى النشطين', value: '247', sub: '+12% من الشهر الماضي' },
   { icon: <Icon name="stetho" size={22} />, label: 'المعالجون', value: '32', sub: '24 نشط، 8 قيد المراجعة' },
-  { icon: <Icon name="money" size={22} />, label: 'الإيرادات (شهري)', value: '42,580 SR', sub: '+8% من الشهر الماضي' },
+  { icon: <Icon name="money" size={22} />, label: 'الإيرادات (شهري)', value: '42,580', sub: '+8% من الشهر الماضي' },
   { icon: <Icon name="calendar" size={22} />, label: 'الجلسات (هذا الشهر)', value: '1,284', sub: 'متوسط جلسة 64 دقيقة' },
 ]
 
@@ -61,7 +61,7 @@ export default function Dashboard() {
     : [
         { icon: <Icon name="users" size={22} />, label: 'المرضى النشطين', value: overview ? String(overview.patients.total) : '—', sub: overview ? `${overview.patients.with_therapist} مرتبط بمعالج` : '' },
         { icon: <Icon name="stetho" size={22} />, label: 'المعالجون', value: overview ? String(Object.values(overview.therapists.by_approval).reduce((a, b) => a + b, 0)) : '—', sub: overview ? `${overview.therapists.by_approval.pending ?? 0} قيد المراجعة` : '' },
-        { icon: <Icon name="money" size={22} />, label: 'مدفوعات قيد المراجعة', value: overview ? `${overview.billing.pending_payments_amount} SR` : '—', sub: overview ? `${overview.billing.pending_payments} حوالة` : '' },
+        { icon: <Icon name="money" size={22} />, label: 'مدفوعات قيد المراجعة', value: overview?.billing.pending_payments_amount ?? '—', sub: overview ? `${overview.billing.pending_payments} حوالة` : '' },
         { icon: <Icon name="calendar" size={22} />, label: 'جلسات اليوم', value: overview ? String(Object.values(overview.sessions.today).reduce((a, b) => a + b, 0)) : '—', sub: overview ? `${overview.sessions.next_7_days} خلال 7 أيام` : '' },
       ]
 

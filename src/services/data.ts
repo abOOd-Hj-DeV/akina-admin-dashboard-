@@ -259,11 +259,13 @@ export const listPayments = () =>
 
 export const getPaymentProof = (path: string) => api.getBlob(`/api/v1/files/download/${path}`)
 
-export const listWithdrawals = (status?: WithdrawalStatus): Promise<Withdrawal[]> =>
+export const listWithdrawals = (status: WithdrawalStatus): Promise<Withdrawal[]> =>
   API_MOCK ? wait([]) : fetchPages(page => adminApi.withdrawals(page, status)).then(rows => rows.map(mapWithdrawal))
 
 export const reviewWithdrawal = (id: string, action: WithdrawalAction, note?: string) =>
   API_MOCK ? wait(undefined) : adminApi.reviewWithdrawal(id, action, note)
+
+export const getFinanceSummary = () => adminApi.financeSummary().then(response => response.data)
 
 export const listRedFlags = (status?: 'open' | 'resolved') =>
   API_MOCK ? wait(mock.redFlags.filter(flag => !status || (status === 'open' ? flag.status !== 'resolved' : flag.status === 'resolved')))

@@ -256,6 +256,20 @@ export interface ApiFaq {
 export type WithdrawalStatus = 'pending' | 'approved' | 'rejected' | 'paid'
 export type WithdrawalAction = 'approve' | 'reject' | 'paid'
 
+export interface FinanceTotal {
+  count: number
+  amount: string
+}
+
+export interface ApiFinanceSummary {
+  currency: string
+  payments: Record<ApiPayment['status'], FinanceTotal>
+  subscriptions: Record<string, number>
+  withdrawals: Record<WithdrawalStatus, FinanceTotal>
+  daily: { date: string; approved_amount: string }[]
+  monthly: { month: string; approved_amount: string }[]
+}
+
 export interface ApiWithdrawal {
   id: string
   therapist_id: string

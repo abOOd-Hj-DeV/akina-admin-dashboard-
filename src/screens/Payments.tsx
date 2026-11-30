@@ -98,7 +98,7 @@ function PaymentReview() {
                   </Badge>
                 </div>
                 <div className="mt-1 flex gap-4 text-[14px] text-[#657381]">
-                  <span className="font-bold text-[#135e66]">{p.amount} SR</span>
+                  <span className="font-bold text-[#135e66]">{p.amount}</span>
                   <span>{p.plan}</span>
                   <span>{formatAdminDate(p.date)}</span>
                   {receipt && <Btn tone="ghost" disabled={busy} onClick={() => void showProof(receipt)}>عرض الإيصال</Btn>}
