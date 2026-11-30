@@ -138,7 +138,7 @@ export default function Reports() {
     [role, kind],
   )
   const financeState = useAsync(
-    !API_MOCK && canReadFinance ? getFinanceSummary : () => Promise.resolve(undefined),
+    canReadFinance ? getFinanceSummary : () => Promise.resolve(undefined),
     [role, kind],
   )
   const list = kind === 'earnings' ? [] : API_MOCK ? DEMO_REPORTS[kind] : overviewReports(kind, overviewState.data ?? null)
@@ -164,7 +164,7 @@ export default function Reports() {
           />
         ))}
       </div>
-      {canReadFinance && <FinanceReport summary={financeState.data} loading={!API_MOCK && financeState.loading}
+      {canReadFinance && <FinanceReport summary={financeState.data} loading={financeState.loading}
         error={financeState.error} reload={financeState.reload} />}
       <Card className="mt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

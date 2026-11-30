@@ -1,5 +1,5 @@
 import type { AuditEntry, DocRequest, Patient, Payment, Program, RedFlag, Ticket } from '../types'
-import type { ApiAdminTherapistDetail, TherapistActionCode, TherapistLifecycle, TherapistProfile } from '../api/types'
+import type { ApiAdminTherapistDetail, ApiFinanceSummary, TherapistActionCode, TherapistLifecycle, TherapistProfile } from '../api/types'
 import { ApiError } from '../api/client'
 
 export const patients: Patient[] = [
@@ -95,6 +95,24 @@ export const payments: Payment[] = [
   { id: 'PAY-8938', patientId: 'P-1134', patientName: 'خالد س.', amount: 2200, plan: 'باقة 8 أسابيع', date: '2025-11-17 18:05', status: 'تمت الموافقة' },
   { id: 'PAY-8929', patientId: 'P-1102', patientName: 'سارة ر.', amount: 1200, plan: 'باقة 4 أسابيع', date: '2025-11-17 14:31', status: 'مرفوض' },
 ]
+
+export const financeSummary: ApiFinanceSummary = {
+  currency: 'USD',
+  payments: {
+    pending: { count: 3, amount: '5600.00' },
+    approved: { count: 1, amount: '2200.00' },
+    rejected: { count: 1, amount: '1200.00' },
+  },
+  subscriptions: { pending: 3, approved: 1, rejected: 1 },
+  withdrawals: {
+    pending: { count: 1, amount: '120.00' },
+    approved: { count: 1, amount: '150.00' },
+    rejected: { count: 0, amount: '0.00' },
+    paid: { count: 1, amount: '300.00' },
+  },
+  daily: [{ date: '2025-11-17', approved_amount: '2200.00' }],
+  monthly: [{ month: '2025-11', approved_amount: '2200.00' }],
+}
 
 export const redFlags: RedFlag[] = [
   {

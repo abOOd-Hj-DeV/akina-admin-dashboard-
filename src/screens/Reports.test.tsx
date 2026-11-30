@@ -89,4 +89,19 @@ describe('Financial summary reports', () => {
       await view.unmount()
     }
   })
+
+  it('shows synthetic finance aggregates in demo mode without fetching from the API', async () => {
+    vi.stubEnv('VITE_API_MOCK', 'true')
+    const { default: Reports } = await import('./Reports')
+    const view = mount()
+    try {
+      await view.render(<MemoryRouter><Reports /></MemoryRouter>)
+      expect(fetchApi).not.toHaveBeenCalled()
+      expect(view.container.textContent).toContain('2200.00 USD')
+      expect(view.container.textContent).toContain('5600.00 USD')
+      expect(view.container.querySelectorAll('table')).toHaveLength(2)
+    } finally {
+      await view.unmount()
+    }
+  })
 })
