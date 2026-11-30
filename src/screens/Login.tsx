@@ -56,8 +56,10 @@ export default function Login() {
     const d = describeAuthError(e, fallback)
     if (d.code === 'otp_exhausted' || d.field === 'login_challenge') return backToStart(d.message)
     if (d.code === 'otp_cooldown' && d.retryAfter) startCooldown(d.retryAfter)
-    const f = d.field === 'whatsapp_number' || d.field === 'password' || d.field === 'otp' ? d.field : 'form'
-    set(otpStep && f !== 'otp' ? 'form' : f, d.message)
+    if (d.code === 'otp_send_failed' || d.code === 'otp_cooldown') return set('form', d.message)
+    if (otpStep && d.field === 'otp') return set('otp', d.message)
+    if (!otpStep && (d.field === 'whatsapp_number' || d.field === 'password')) return set(d.field, d.message)
+    set('form', d.message)
   }
 
   const run = async (fn: () => Promise<void>, fallback: string) => {
