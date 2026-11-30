@@ -25,17 +25,18 @@ export default function Shell() {
   const [mobileNav, setMobileNav] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const notifRef = useRef<HTMLDivElement>(null)
+  const canReadNotifications = ready && (role === 'admin' || role === 'super_admin')
   const { data: notificationData, loading: notificationsLoading, error: notificationsError, reload: reloadNotifications } = useAsync(
-    () => role
+    () => canReadNotifications && !API_MOCK
       ? adminApi.notifications().then((response) => (response.data ?? []) as { title?: string; body?: string; message?: string; is_read?: boolean; created_at?: string | null; sent_at?: string | null }[])
       : Promise.resolve([]),
-    [role],
+    [role, canReadNotifications],
   )
   const notifications = notificationData ?? []
   const notifs = notifications.slice(0, 8).map((n) => ({ title: n.title ?? 'إشعار', body: n.body ?? n.message ?? '', at: n.sent_at ?? n.created_at }))
   const notifCount = notifications.filter((n) => n.is_read === false).length
 
-  useEffect(() => { setMobileNav(false); setNotifOpen(false) }, [pathname])
+  useEffect(() => { setMobileNav(false); setNotifOpen(false) }, [pathname, role])
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -122,7 +123,7 @@ export default function Shell() {
               <Icon name="search" size={18} />
               <input type="search" placeholder="بحث…" aria-label="بحث" />
             </label>
-            <div className="notif-wrap" ref={notifRef}>
+            {canReadNotifications && <div className="notif-wrap" ref={notifRef}>
               <button
                 type="button"
                 className="icon-button"
@@ -156,7 +157,7 @@ export default function Shell() {
                   )}
                 </div>
               )}
-            </div>
+            </div>}
             <NavLink to="/account" className="icon-button" aria-label="حسابي" title="حسابي — كلمة المرور والجلسات">
               <Icon name="lock" />
             </NavLink>
