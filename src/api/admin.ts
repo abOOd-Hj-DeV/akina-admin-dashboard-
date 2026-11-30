@@ -4,7 +4,7 @@ import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
   ApiAuditEntry, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment,
-  ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiWithdrawal, CreateUserBody,
+  ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiWithdrawal, CreateUserBody,
   TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
 
@@ -54,6 +54,9 @@ export const adminApi = {
     api.get<Page<ApiRedFlag> & { stats?: ApiRedFlagStats }>(`/api/v1/admin/red-flags${qs(f)}`),
   redFlag: (id: string) => api.get<{ data: ApiRedFlag }>(`/api/v1/admin/red-flags/${id}`),
   redFlagCounts: () => api.get<{ data: ApiRedFlagCounts }>('/api/v1/admin/red-flags/stats'),
+  redFlagAssignees: () => api.get<{ data: ApiRedFlagAssignee[] }>('/api/v1/admin/red-flags/assignees'),
+  assignRedFlag: (id: string, user_id: string) =>
+    api.post<{ data: ApiRedFlag }>(`/api/v1/admin/red-flags/${id}/assign`, { user_id }),
   decideRedFlag: (
     id: string,
     body: { decision: 'reactivate' | 'keep_hold' | 'close'; note: string },

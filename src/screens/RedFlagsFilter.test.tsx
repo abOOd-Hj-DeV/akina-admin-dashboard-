@@ -4,18 +4,26 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Role } from '../types'
 import { installDom, mount } from '../test/dom'
 
-const { auth, redFlags, redFlagCounts } = vi.hoisted(() => ({
+const { auth, redFlags, redFlagCounts, redFlagAssignees, assignRedFlag } = vi.hoisted(() => ({
   auth: { role: 'clinical_supervisor' as Role },
   redFlags: vi.fn(),
   redFlagCounts: vi.fn(),
+  redFlagAssignees: vi.fn(),
+  assignRedFlag: vi.fn(),
 }))
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }))
-vi.mock('../api/admin', () => ({ adminApi: { redFlags, redFlagCounts } }))
+vi.mock('../api/admin', () => ({ adminApi: { redFlags, redFlagCounts, redFlagAssignees, assignRedFlag } }))
+
+const newAssigneeId = '1a111111-1111-4111-8111-111111111111'
+let assigneeName: string
 
 beforeEach(() => {
   vi.resetModules()
   vi.stubEnv('VITE_API_MOCK', 'false')
   installDom()
+  assigneeName = 'مشرف الاختبار'
+  redFlagAssignees.mockReset().mockResolvedValue({ data: [{ id: newAssigneeId, name: 'مشرفة الاختبار الجديدة' }] })
+  assignRedFlag.mockReset().mockImplementation(async () => { assigneeName = 'مشرفة الاختبار الجديدة' })
   redFlagCounts.mockReset().mockResolvedValue({ data: { open: { high: 1 } } })
   redFlags.mockReset().mockImplementation(async ({ status }) => {
     const closed = status === 'resolved'
@@ -36,7 +44,7 @@ beforeEach(() => {
       id: 'assigned-fixture',
       patient_name: 'مريض بلاغ مسند',
       status: 'assigned',
-      assignee_name: 'مشرف الاختبار',
+      assignee_name: assigneeName,
       allowed_decisions: ['keep_hold'],
     }]
     return {
@@ -90,6 +98,32 @@ it('keeps non-clinical Admin on counts only', async () => {
     expect(view.container.textContent).toContain('1 حالة مفتوحة')
     expect(view.container.querySelector('select')).toBeNull()
     expect(redFlags).not.toHaveBeenCalled()
+    expect(redFlagAssignees).not.toHaveBeenCalled()
+  } finally {
+    await view.unmount()
+  }
+})
+
+it('changes the assigned staff member by name without exposing UUIDs in labels', async () => {
+  auth.role = 'clinical_supervisor'
+  const { default: RedFlags } = await import('./RedFlags')
+  const view = mount()
+  try {
+    await view.render(<RedFlags />)
+    expect(redFlagAssignees).not.toHaveBeenCalled()
+    const buttons = [...view.container.querySelectorAll('button')].filter(button => button.textContent === 'تغيير المكلّف')
+    expect(buttons).toHaveLength(2)
+    await act(async () => buttons[1].click())
+    const select = view.container.querySelector<HTMLSelectElement>('form select')!
+    expect(select.textContent).toContain('مشرفة الاختبار الجديدة')
+    expect(view.container.textContent).not.toContain(newAssigneeId)
+    await act(async () => {
+      select.value = newAssigneeId
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => view.container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
+    expect(assignRedFlag).toHaveBeenCalledWith('assigned-fixture', newAssigneeId)
+    expect(view.container.textContent).toContain('المكلّف: مشرفة الاختبار الجديدة')
   } finally {
     await view.unmount()
   }

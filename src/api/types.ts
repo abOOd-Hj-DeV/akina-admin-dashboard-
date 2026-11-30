@@ -124,6 +124,11 @@ export interface ApiRedFlagStats {
   total: number; open: number; resolved: number; high_priority: number; by_type: Record<string, number>
 }
 
+export interface ApiRedFlagAssignee {
+  id: string
+  name: string
+}
+
 export type ApiRedFlagCounts = Record<'open' | 'resolved', Record<'high' | 'medium' | 'low', number>>
 
 export type TherapistApproval = 'pending' | 'approved' | 'rejected'

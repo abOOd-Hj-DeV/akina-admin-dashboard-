@@ -275,6 +275,23 @@ export const countOpenRedFlags = () =>
   API_MOCK ? wait(mock.redFlags.filter(f => f.status !== 'resolved').length)
     : adminApi.redFlagCounts().then(r => Object.values(r.data.open).reduce((sum, count) => sum + count, 0))
 
+const demoRedFlagAssignees = [
+  { id: 'staff-1', name: 'د. سارة أحمد' },
+  { id: 'U-02', name: 'د. سالم المشرف' },
+]
+
+export const listRedFlagAssignees = () =>
+  API_MOCK ? wait(demoRedFlagAssignees) : adminApi.redFlagAssignees().then(response => response.data)
+
+export async function assignRedFlag(id: string, userId: string) {
+  if (!API_MOCK) return void await adminApi.assignRedFlag(id, userId)
+  const flag = mock.redFlags.find(item => item.id === id && item.status !== 'resolved')
+  const assignee = demoRedFlagAssignees.find(item => item.id === userId)
+  if (!flag || !assignee) throw new ApiError(422, 'تعذّر تغيير المكلّف.')
+  flag.assignedTo = assignee.id
+  flag.assigneeName = assignee.name
+}
+
 export const listDocRequests = () =>
   API_MOCK ? wait(mock.docRequests) : fetchPages(page => adminApi.documents(page)).then(rows => rows.map(mapDoc))
 

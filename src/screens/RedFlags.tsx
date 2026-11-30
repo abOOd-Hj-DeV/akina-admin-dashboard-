@@ -2,12 +2,12 @@ import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { decideRedFlag, countOpenRedFlags, listRedFlags } from '../services/data'
+import { assignRedFlag, decideRedFlag, countOpenRedFlags, listRedFlagAssignees, listRedFlags } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Banner, Btn, Card, DataState, PageHeader } from '../components/ui'
 import Icon from '../components/Icon'
 import { formatAdminDate, localizeAdminTimestamps } from '../lib/format-date'
-import { redFlagLabel, redFlagPriority } from '../lib/red-flag-label'
+import { localizedFlagReason, omitFlagIds, redFlagLabel, redFlagPriority } from '../lib/red-flag-label'
 import type { RedFlag } from '../types'
 
 type Decision = RedFlag['allowedDecisions'][number]
@@ -84,6 +84,10 @@ export default function RedFlags() {
             key={flag.id}
             flag={flag}
             full={full}
+            onAssign={async (assignee) => {
+              await assignRedFlag(flag.id, assignee)
+              setRevision(value => value + 1)
+            }}
             onDecision={async (decision, note) => {
               try {
                 await decideRedFlag(flag.id, decision, note)
@@ -104,16 +108,19 @@ export function RedFlagCard({
   flag,
   full,
   onDecision,
+  onAssign,
 }: {
   flag: RedFlag
   full: boolean
   onDecision: (decision: 'reactivate' | 'keep_hold' | 'close', note: string) => Promise<void>
+  onAssign?: (assignee: string) => Promise<void>
 }) {
-  const [decisionOpen, setDecisionOpen] = useState(false)
+  const [activeForm, setActiveForm] = useState<'decision' | 'assign' | null>(null)
   const whatsapp = flag.patientWhatsapp?.replace(/\D/g, '')
   const priority = redFlagPriority(flag.priority)
   const canAct = full && flag.status !== 'resolved'
   const canDecide = canAct && flag.allowedDecisions.length > 0
+  const reason = localizedFlagReason(flag.reason)
 
   return (
     <Card className="flex flex-col gap-4">
@@ -130,16 +137,16 @@ export function RedFlagCard({
           </div>
           <p className="mt-2 text-[14px] text-[#657381]">
             <span className="font-bold">{redFlagLabel(flag.type, flag.source)}</span>
-            {flag.reason && <span> · {flag.reason}</span>}
+            {reason && <span className="whitespace-pre-line"> · {reason}</span>}
             {flag.assessmentScore !== null && <span> · الدرجة: {flag.assessmentScore}</span>}
           </p>
           <p className="mt-1 text-[12px] text-[#657381]">
-            المعالج: {flag.therapistName ?? 'غير معيّن'} · المتابع: {flag.assigneeName ?? '—'} · {formatAdminDate(flag.detectedAt)}
+            المعالج: {flag.therapistName ?? 'غير معيّن'} · المكلّف: {flag.assigneeName ?? 'غير معيّن'} · <time dateTime={flag.detectedAt}>{formatAdminDate(flag.detectedAt)}</time>
           </p>
           {flag.actionTaken && (
             <div className="mt-3 text-[12px] text-[#657381]">
               {flag.status === 'resolved' && <h3 className="font-bold">سجل الملاحظات</h3>}
-              <pre className="whitespace-pre-wrap font-sans">{localizeAdminTimestamps(flag.actionTaken)}</pre>
+              <pre className="whitespace-pre-wrap font-sans">{localizeAdminTimestamps(omitFlagIds(flag.actionTaken))}</pre>
             </div>
           )}
         </div>
@@ -156,21 +163,77 @@ export function RedFlagCard({
               </a>
             )}
             {canDecide && (
-              <Btn tone="outline" onClick={() => setDecisionOpen((open) => !open)}>
-                {decisionOpen ? 'إخفاء نموذج القرار' : 'تسجيل قرار المراجعة'}
+              <Btn tone="outline" onClick={() => setActiveForm(current => current === 'decision' ? null : 'decision')}>
+                {activeForm === 'decision' ? 'إخفاء نموذج القرار' : 'تسجيل قرار المراجعة'}
+              </Btn>
+            )}
+            {onAssign && (
+              <Btn tone="outline" onClick={() => setActiveForm(current => current === 'assign' ? null : 'assign')}>
+                {activeForm === 'assign' ? 'إخفاء نموذج التكليف' : 'تغيير المكلّف'}
               </Btn>
             )}
           </div>
         )}
       </div>
-      {canDecide && decisionOpen && (
+      {canDecide && activeForm === 'decision' && (
         <RedFlagDecisionForm
           allowedDecisions={flag.allowedDecisions}
           onSubmit={onDecision}
-          onCancel={() => setDecisionOpen(false)}
+          onCancel={() => setActiveForm(null)}
         />
       )}
+      {canAct && onAssign && activeForm === 'assign' && (
+        <RedFlagAssignmentForm assignedTo={flag.assignedTo} onAssign={onAssign} onClose={() => setActiveForm(null)} />
+      )}
     </Card>
+  )
+}
+
+function RedFlagAssignmentForm({ assignedTo, onAssign, onClose }: {
+  assignedTo?: string | null
+  onAssign: (assignee: string) => Promise<void>
+  onClose: () => void
+}) {
+  const { data, loading, error, reload } = useAsync(listRedFlagAssignees, [], { interval: 0 })
+  const options = data?.filter(option => option.id !== assignedTo) ?? []
+  const [selected, setSelected] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  const canSubmit = !busy && !error && options.some(option => option.id === selected)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!canSubmit) return
+    setBusy(true)
+    setFailure('')
+    try {
+      await onAssign(selected)
+      onClose()
+    } catch {
+      setFailure('تعذّر تغيير المكلّف. تحقق من حالة البلاغ وحاول مرة أخرى.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="space-y-3 border-t border-gray-100 pt-4" onSubmit={event => void submit(event)}>
+      <DataState loading={loading} error={error} hasData={data !== undefined} empty={!options.length}
+        emptyMessage="لا يوجد مكلّف بديل متاح." onRetry={reload} />
+      {options.length > 0 && !error && (
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          المكلّف الجديد
+          <select required value={selected} disabled={busy} onChange={event => setSelected(event.target.value)}
+            className="rounded-xl border border-line-strong p-2">
+            <option value="">اختر الاسم</option>
+            {options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+        </label>
+      )}
+      {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
+      <Btn type="submit" disabled={!canSubmit}>حفظ التغيير</Btn>
+      <Btn tone="ghost" disabled={busy} onClick={onClose}>إلغاء</Btn>
+    </form>
   )
 }
 
