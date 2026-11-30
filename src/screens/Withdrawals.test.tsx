@@ -58,6 +58,15 @@ const click = (scope: HTMLElement, label: string) => act(async () => {
   button?.click()
 })
 
+const showPayout = 'إظهار بيانات الدفع'
+
+function expectPayoutHidden(scope: HTMLElement) {
+  for (const { payout_details } of withdrawals) {
+    expect(scope.innerHTML).not.toContain(payout_details.account)
+    if (payout_details.holder_name) expect(scope.innerHTML).not.toContain(payout_details.holder_name)
+  }
+}
+
 it('denies direct access to payout details for finance partners', async () => {
   auth.role = 'finance_partner'
   const { default: App } = await import('../App')
@@ -72,19 +81,53 @@ it('denies direct access to payout details for finance partners', async () => {
   }
 })
 
-it('exposes payout details to admin and supports approve, reject with a reason, and paid', async () => {
+it('only reveals payout details on request for the active row and hides them on switch or cancel', async () => {
+  const { default: App } = await import('../App')
+  const view = mount()
+  try {
+    await view.render(<App />)
+    expectPayoutHidden(view.container)
+    expect(view.container.textContent).toContain('•••• 1234')
+    expect(view.container.textContent).not.toContain(showPayout)
+    const bank = Array.from(view.container.querySelectorAll('dl')).find(details => details.textContent?.includes('تحويل مصرفي'))!.parentElement!
+    const paypal = Array.from(view.container.querySelectorAll('dl')).find(details => details.textContent?.includes('PayPal'))!.parentElement!
+
+    await click(bank, 'موافقة')
+    expectPayoutHidden(view.container)
+    await click(bank, showPayout)
+    expect(bank.querySelector('form')?.textContent).toContain('TEST-1234')
+    expect(bank.querySelector('form')?.textContent).toContain('اسم تجريبي')
+    expect(paypal.textContent).not.toContain('sample@example.test')
+    await click(paypal, 'رفض')
+    expectPayoutHidden(view.container)
+    expect(bank.querySelector('form')).toBeNull()
+    await click(paypal, showPayout)
+    expect(paypal.querySelector('form')?.textContent).toContain('sample@example.test')
+    await click(paypal, 'إلغاء')
+    expectPayoutHidden(view.container)
+    await click(paypal, 'رفض')
+    expectPayoutHidden(view.container)
+  } finally {
+    await view.unmount()
+  }
+})
+
+it('supports approve, reject with a reason, and paid without retaining revealed payout details', async () => {
   const { default: App } = await import('../App')
   const view = mount()
   try {
     await view.render(<App />)
     expect(view.container.querySelector('nav a[href="/withdrawals"]')).not.toBeNull()
     expect(view.container.textContent).toContain('تحويل مصرفي')
-    expect(view.container.textContent).toContain('TEST-1234')
-    expect(view.container.textContent).toContain('اسم تجريبي')
     expect(view.container.textContent).toContain('PayPal')
     await click(view.container, 'موافقة')
+    await click(view.container, showPayout)
+    expect(view.container.textContent).toContain('TEST-1234')
+    expect(view.container.textContent).toContain('اسم تجريبي')
     await click(view.container, 'تأكيد')
+    expectPayoutHidden(view.container)
     await click(view.container, 'رفض')
+    await click(view.container, showPayout)
     await click(view.container, 'تأكيد')
     expect(rows.find(row => row.id === 'reject-row')?.status).toBe('pending')
     const note = view.container.querySelector('textarea')!
@@ -93,6 +136,7 @@ it('exposes payout details to admin and supports approve, reject with a reason, 
       note.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await click(view.container, 'تأكيد')
+    expectPayoutHidden(view.container)
     const status = view.container.querySelector<HTMLSelectElement>('[aria-label="حالة طلب السحب"]')!
     await act(async () => {
       status.value = 'approved'
@@ -101,7 +145,10 @@ it('exposes payout details to admin and supports approve, reject with a reason, 
     expect(view.container.textContent).toContain('Wise')
     const wiseCard = Array.from(view.container.querySelectorAll<HTMLElement>('dl')).find(details => details.textContent?.includes('Wise'))!.parentElement!
     await click(wiseCard, 'تسجيل الدفع')
+    await click(wiseCard, showPayout)
+    expect(wiseCard.textContent).toContain('wise@example.test')
     await click(wiseCard, 'تأكيد')
+    expectPayoutHidden(view.container)
     const reviews = fetchApi.mock.calls.filter(([url]) => url.endsWith('/review'))
     expect(reviews.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
       [`${path}/approve-row/review`, { action: 'approve' }],

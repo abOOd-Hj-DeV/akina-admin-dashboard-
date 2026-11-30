@@ -23,6 +23,13 @@ const methods: Record<string, string> = {
 
 const actions = { approve: 'موافقة', reject: 'رفض', paid: 'تسجيل الدفع' } as const
 
+function maskAccount(account: string | undefined) {
+  const value = account?.trim().replace(/[\s-]/g, '')
+  if (!value) return '—'
+  const suffix = value.match(/\p{Decimal_Number}{4}$/u)?.[0]
+  return suffix && value !== suffix ? `•••• ${suffix}` : '••••'
+}
+
 export default function Withdrawals() {
   const { role } = useAuth()
   return role && access(role, 'withdrawals').level === 'full' ? <WithdrawalReview /> : null
@@ -32,14 +39,14 @@ function WithdrawalReview() {
   const [status, setStatus] = useState<WithdrawalStatus>('pending')
   const { data, loading, error, reload } = useAsync(() => listWithdrawals(status), [status])
   const list = data?.filter(row => row.status === status) ?? []
-  const [selected, setSelected] = useState<{ id: string; action: WithdrawalAction } | null>(null)
+  const [selected, setSelected] = useState<{ id: string; action: WithdrawalAction; showPayout: boolean } | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [updated, setUpdated] = useState<string[]>([])
 
   const start = (id: string, action: WithdrawalAction) => {
-    setSelected({ id, action })
+    setSelected({ id, action, showPayout: false })
     setNote('')
     setErrorMessage('')
   }
@@ -88,12 +95,25 @@ function WithdrawalReview() {
             <dl className="grid gap-2 break-words text-sm sm:grid-cols-2">
               <div><dt>مرجع المعالج</dt><dd dir="ltr" className="text-start">{row.therapist}</dd></div>
               <div><dt>طريقة الدفع</dt><dd>{methods[row.payout?.method ?? ''] ?? 'غير محددة'}</dd></div>
-              <div><dt>الحساب</dt><dd><bdi>{row.payout?.account || '—'}</bdi></dd></div>
-              <div><dt>صاحب الحساب</dt><dd>{row.payout?.holder_name || '—'}</dd></div>
+              <div><dt>الحساب</dt><dd><bdi>{maskAccount(row.payout?.account)}</bdi></dd></div>
               {row.note && <div><dt>ملاحظة المراجعة</dt><dd>{row.note}</dd></div>}
             </dl>
             {selected?.id === row.id ? (
               <form className="space-y-2" onSubmit={e => { e.preventDefault(); void submit() }}>
+                {row.payout && (
+                  <>
+                    <Btn tone="outline" disabled={busy} onClick={() => setSelected({ ...selected, showPayout: !selected.showPayout })}>
+                      {selected.showPayout ? 'إخفاء بيانات الدفع' : 'إظهار بيانات الدفع'}
+                    </Btn>
+                    {selected.showPayout && (
+                      <dl className="grid gap-2 break-words rounded-xl border border-line-strong p-3 text-sm sm:grid-cols-2">
+                        <div><dt>طريقة الدفع</dt><dd>{methods[row.payout.method ?? ''] ?? 'غير محددة'}</dd></div>
+                        <div><dt>الحساب</dt><dd><bdi>{row.payout.account || '—'}</bdi></dd></div>
+                        <div><dt>صاحب الحساب</dt><dd>{row.payout.holder_name || '—'}</dd></div>
+                      </dl>
+                    )}
+                  </>
+                )}
                 <label className="block text-sm">
                   {selected.action === 'reject' ? 'سبب الرفض' : 'ملاحظة المراجعة (اختيارية)'}
                   <textarea value={note} disabled={busy} required={selected.action === 'reject'} maxLength={1000}
