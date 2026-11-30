@@ -290,8 +290,8 @@ export const listAudit = () =>
 
 export const listFaqs = (): Promise<ApiFaq[]> =>
   API_MOCK ? wait([
-    { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.' },
-    { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.' },
+    { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.', is_published: true },
+    { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.', is_published: false },
   ]) : fetchPages(page => adminApi.faqs({ page }))
 
 export const getPatient = (id?: string | null): Promise<(Patient & { therapistName?: string | null }) | null> => {

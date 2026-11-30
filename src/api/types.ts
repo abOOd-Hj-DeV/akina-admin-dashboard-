@@ -249,7 +249,8 @@ export interface ApiFaq {
   question: string
   answer: string
   sort_order?: number
-  is_active?: boolean
+  /** المنشور فقط يظهر في تطبيق المريض؛ المخفي يبقى في الإدارة */
+  is_published: boolean
 }
 
 /** WalletService::serializeWithdrawal — يرجع therapist_id فقط بدون كائن معالج */

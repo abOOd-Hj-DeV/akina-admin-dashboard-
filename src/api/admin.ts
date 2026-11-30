@@ -93,10 +93,9 @@ export const adminApi = {
 
   // الأسئلة الشائعة — + content_manager
   faqs: (f: { page?: number } = {}) => api.get<Page<ApiFaq>>(`/api/v1/admin/faqs${qs(f)}`),
-  createFaq: (body: { question: string; answer: string; sort_order?: number }) => api.post('/api/v1/admin/faqs', body, true),
-  updateFaq: (id: string, body: Partial<{ question: string; answer: string; sort_order: number }>) =>
+  createFaq: (body: { question: string; answer: string; is_published: boolean; sort_order?: number }) => api.post('/api/v1/admin/faqs', body, true),
+  updateFaq: (id: string, body: Partial<{ question: string; answer: string; is_published: boolean; sort_order: number }>) =>
     api.put(`/api/v1/admin/faqs/${id}`, body),
-  deleteFaq: (id: string) => api.del(`/api/v1/admin/faqs/${id}`),
 
   // المستخدمون — + clinical_supervisor
   users: (f: { role?: string; search?: string; page?: number } = {}) =>
