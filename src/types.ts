@@ -14,6 +14,7 @@ export type Screen =
   | 'therapists'
   | 'clinical'
   | 'payments'
+  | 'withdrawals'
   | 'programs'
   | 'doc-requests'
   | 'red-flags'

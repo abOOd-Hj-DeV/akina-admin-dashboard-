@@ -31,7 +31,7 @@ const m = (level: AccessLevel, mask?: Access['mask']): Access => ({ level, mask 
 export const MATRIX: Matrix = {
   super_admin: {
     dashboard: m('full'), patients: m('full'), 'patient-profile': m('full'),
-    therapists: m('full'), clinical: m('read'), payments: m('full'),
+    therapists: m('full'), clinical: m('read'), payments: m('full'), withdrawals: m('full'),
     programs: m('full'), 'doc-requests': m('full'), 'red-flags': m('full'),
     reports: m('full'), audit: m('full'), settings: m('full'), tickets: m('full'),
     faqs: m('full'), users: m('full'),
@@ -40,7 +40,7 @@ export const MATRIX: Matrix = {
     dashboard: m('limited', 'ops'),
     patients: m('limited', 'no-clinical'), 'patient-profile': m('limited', 'no-clinical'),
     therapists: m('read'),
-    payments: m('full'), programs: m('read'), 'doc-requests': m('full'),
+    payments: m('full'), withdrawals: m('full'), programs: m('read'), 'doc-requests': m('full'),
     'red-flags': m('limited', 'alert'), reports: m('limited', 'ops'),
     audit: m('read'), tickets: m('read'), faqs: m('full'), users: m('full'),
   },
@@ -91,6 +91,7 @@ export const NAV: { screen: Screen; label: string; icon: string }[] = [
   { screen: 'patients', label: 'إدارة المرضى', icon: 'users' },
   { screen: 'therapists', label: 'إدارة المعالجين', icon: 'stetho' },
   { screen: 'payments', label: 'مراجعة المدفوعات', icon: 'card' },
+  { screen: 'withdrawals', label: 'مراجعة طلبات السحب', icon: 'money' },
   { screen: 'clinical', label: 'الإشراف الإكلينيكي', icon: 'clinical' },
   { screen: 'red-flags', label: 'حالات الخطر', icon: 'flag' },
   { screen: 'programs', label: 'مكتبة البرامج', icon: 'book' },

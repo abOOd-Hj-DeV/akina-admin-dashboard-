@@ -13,6 +13,7 @@ import PatientProfile from './screens/PatientProfile'
 import Therapists from './screens/Therapists'
 import Clinical from './screens/Clinical'
 import Payments from './screens/Payments'
+import Withdrawals from './screens/Withdrawals'
 import Programs from './screens/Programs'
 import DocRequests from './screens/DocRequests'
 import RedFlags from './screens/RedFlags'
@@ -31,6 +32,7 @@ const ROUTES: { screen: Screen; el: ReactElement }[] = [
   { screen: 'therapists', el: <Therapists /> },
   { screen: 'clinical', el: <Clinical /> },
   { screen: 'payments', el: <Payments /> },
+  { screen: 'withdrawals', el: <Withdrawals /> },
   { screen: 'programs', el: <Programs /> },
   { screen: 'doc-requests', el: <DocRequests /> },
   { screen: 'red-flags', el: <RedFlags /> },

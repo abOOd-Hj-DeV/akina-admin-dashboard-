@@ -253,12 +253,15 @@ export interface ApiFaq {
 }
 
 /** WalletService::serializeWithdrawal — يرجع therapist_id فقط بدون كائن معالج */
+export type WithdrawalStatus = 'pending' | 'approved' | 'rejected' | 'paid'
+export type WithdrawalAction = 'approve' | 'reject' | 'paid'
+
 export interface ApiWithdrawal {
   id: string
   therapist_id: string
   amount: number
-  status: 'pending' | 'approved' | 'rejected' | 'paid' | string
-  payout_details?: unknown
+  status: WithdrawalStatus
+  payout_details?: { method?: string; account?: string; holder_name?: string | null } | null
   note?: string | null
   reviewed_at?: string | null
   created_at: string

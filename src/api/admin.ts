@@ -5,7 +5,7 @@ import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
   ApiAuditEntry, ApiDocument, ApiFaq, ApiOverview, ApiPayment,
   ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiWithdrawal, CreateUserBody,
-  TherapistLifecycle, TherapistOptions,
+  TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
 
 const qs = (params: Record<string, string | number | boolean | undefined>) => {
@@ -41,9 +41,10 @@ export const adminApi = {
   reviewPayment: (id: string, action: 'approve' | 'reject', note?: string) =>
     api.post(`/api/v1/admin/payments/${id}/review`, { action, note }, true),
 
-  // السحوبات — + finance_partner
-  withdrawals: (page?: number) => api.get<Page<ApiWithdrawal>>(`/api/v1/admin/withdrawals${qs({ page })}`),
-  reviewWithdrawal: (id: string, action: 'approve' | 'reject', note?: string) =>
+  // السحوبات — المدير والمدير الرئيسي
+  withdrawals: (page?: number, status?: WithdrawalStatus) =>
+    api.get<Page<ApiWithdrawal>>(`/api/v1/admin/withdrawals${qs({ page, status })}`),
+  reviewWithdrawal: (id: string, action: WithdrawalAction, note?: string) =>
     api.post(`/api/v1/admin/withdrawals/${id}/review`, { action, note }, true),
 
   // الرايات الحمراء — + clinical_supervisor

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { access, canView, homeFor, INVITABLE_STAFF_ROLES } from './permissions'
+import { access, canView, homeFor, INVITABLE_STAFF_ROLES, NAV } from './permissions'
 import type { Role, Screen } from '../types'
 
 const roles: Role[] = ['super_admin', 'admin', 'clinical_supervisor', 'finance_partner', 'support_agent', 'content_manager']
@@ -31,6 +31,13 @@ describe('مصفوفة الصلاحيات', () => {
     expect(access('admin', 'payments').level).toBe('full')
     expect(access('finance_partner', 'patients').level).toBe('denied')
     expect(access('finance_partner', 'clinical').level).toBe('denied')
+  })
+  it('مراجعة السحب للمدير والمدير الرئيسي فقط', () => {
+    const screen = 'withdrawals'
+    expect(NAV.some(item => item.screen === screen)).toBe(true)
+    for (const role of roles) {
+      expect(access(role, screen).level).toBe(role === 'admin' || role === 'super_admin' ? 'full' : 'denied')
+    }
   })
   it('الدعم بلا علاج ومال ومدير المحتوى بلا مرضى', () => {
     expect(access('support_agent', 'clinical').level).toBe('denied')

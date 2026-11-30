@@ -10,7 +10,7 @@ import { adminApi } from '../api/admin'
 import type {
   ApiAdminPatient, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAuditEntry, ApiDocument, ApiEmergencyResources,
   ApiFaq, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiWithdrawal,
-  CreateUserBody, StaffAction, TherapistActionCode,
+  CreateUserBody, StaffAction, TherapistActionCode, WithdrawalAction, WithdrawalStatus,
 } from '../api/types'
 import type {
   AuditEntry, DocRequest, Patient, Payment, Program, RedFlag, Role, Ticket,
@@ -130,10 +130,19 @@ const mapAudit = (a: ApiAuditEntry): AuditEntry => ({
   ip: '—',
 })
 
-export interface Withdrawal { id: string; therapist: string; amount: number; status: string; date: string }
+export interface Withdrawal {
+  id: string
+  therapist: string
+  amount: number
+  status: WithdrawalStatus
+  date: string
+  payout: ApiWithdrawal['payout_details']
+  note?: string | null
+}
 const mapWithdrawal = (w: ApiWithdrawal): Withdrawal => ({
   id: w.id, therapist: w.therapist_id,
   amount: Number(w.amount), status: w.status, date: w.created_at,
+  payout: w.payout_details, note: w.note,
 })
 
 /* ---------- القراءات ---------- */
@@ -250,8 +259,11 @@ export const listPayments = () =>
 
 export const getPaymentProof = (path: string) => api.getBlob(`/api/v1/files/download/${path}`)
 
-export const listWithdrawals = (): Promise<Withdrawal[]> =>
-  API_MOCK ? wait([]) : fetchPages(page => adminApi.withdrawals(page)).then(rows => rows.map(mapWithdrawal))
+export const listWithdrawals = (status?: WithdrawalStatus): Promise<Withdrawal[]> =>
+  API_MOCK ? wait([]) : fetchPages(page => adminApi.withdrawals(page, status)).then(rows => rows.map(mapWithdrawal))
+
+export const reviewWithdrawal = (id: string, action: WithdrawalAction, note?: string) =>
+  API_MOCK ? wait(undefined) : adminApi.reviewWithdrawal(id, action, note)
 
 export const listRedFlags = (status?: 'open' | 'resolved') =>
   API_MOCK ? wait(mock.redFlags.filter(flag => !status || (status === 'open' ? flag.status !== 'resolved' : flag.status === 'resolved')))
