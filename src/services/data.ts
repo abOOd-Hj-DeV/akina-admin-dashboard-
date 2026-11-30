@@ -341,7 +341,10 @@ export const getClinicalReport = (period: ReportPeriod = {}): Promise<ApiClinica
   API_MOCK ? wait(null) : adminApi.clinicalReport(period).then(response => response.data)
 
 export const listRedFlags = (status?: 'open' | 'resolved') =>
-  API_MOCK ? wait(mock.redFlags.filter(flag => !status || (status === 'open' ? flag.status !== 'resolved' : flag.status === 'resolved')))
+  API_MOCK ? wait(mock.redFlags
+    .filter(flag => !status || (status === 'open' ? flag.status !== 'resolved' : flag.status === 'resolved'))
+    // العرض التجريبي بلا مستخدم حقيقي: كل حالة نشطة مسندة تُعامل كأنها مسندة للمشاهد
+    .map(flag => ({ ...flag, canRevealContact: flag.status !== 'resolved' && !!flag.assignedTo })))
     : fetchPages(page => adminApi.redFlags({ page, status })).then(rows => rows.map(mapFlag))
 
 export const countOpenRedFlags = () =>
