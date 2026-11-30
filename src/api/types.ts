@@ -80,6 +80,7 @@ export interface ApiPayment {
   patient_id: string
   patient_name: string
   amount: string
+  currency?: string
   status: 'pending' | 'approved' | 'rejected'
   note: string | null
   reviewer_id: string | null

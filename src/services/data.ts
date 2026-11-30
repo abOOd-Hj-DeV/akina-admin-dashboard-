@@ -44,6 +44,7 @@ const mapPayment = (p: ApiPayment): Payment => ({
   patientId: p.patient_id,
   patientName: p.patient_name,
   amount: Number(p.amount),
+  currency: p.currency?.trim(),
   plan: p.therapy_session_id ? 'جلسة مفردة' : 'اشتراك',
   date: p.created_at,
   receipt: p.proof_file_path && /^payment-proofs\/[\da-f-]{36}\/[\w.-]+$/i.test(p.proof_file_path) ? p.proof_file_path : undefined,

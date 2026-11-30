@@ -42,6 +42,7 @@ export interface Payment {
   patientId: string
   patientName: string
   amount: number
+  currency?: string
   plan: string
   date: string
   receipt?: string

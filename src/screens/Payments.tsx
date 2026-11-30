@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { getPaymentProof, listPayments, reviewPayment } from '../services/data'
+import { getFinanceSummary, getPaymentProof, listPayments, reviewPayment } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Banner, Btn, Card, DataState, DataValue, PageHeader } from '../components/ui'
 import Icon from '../components/Icon'
@@ -37,6 +37,12 @@ function ProofPreview({ blob, paymentId, patientName, onClose }: {
 function PaymentReview() {
   const { data, loading, error, reload } = useAsync(listPayments)
   const list = data ?? []
+  const needsCurrency = list.some(payment => !payment.currency)
+  const { data: financeSummary } = useAsync(
+    () => needsCurrency ? getFinanceSummary() : Promise.resolve(undefined),
+    [needsCurrency],
+    { interval: 0 },
+  )
   const [done, setDone] = useState<Record<string, 'approved' | 'rejected'>>({})
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -110,7 +116,7 @@ function PaymentReview() {
                   </Badge>
                 </div>
                 <div className="mt-1 flex gap-4 text-[14px] text-[#657381]">
-                  <span className="font-bold text-[#135e66]">{p.amount}</span>
+                  <bdi className="font-bold text-[#135e66]">{p.amount}{' '}{p.currency || financeSummary?.currency}</bdi>
                   <span>{p.plan}</span>
                   <span>{formatAdminDate(p.date)}</span>
                   {receipt && <Btn tone="ghost" disabled={busy} onClick={() => void showProof(p.id, receipt)}>عرض الإيصال</Btn>}
