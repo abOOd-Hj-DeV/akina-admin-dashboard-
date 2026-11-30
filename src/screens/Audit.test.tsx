@@ -109,7 +109,7 @@ it('finds a known action by action and period and shows the empty state when it 
     await change('من تاريخ', '2026-03-10')
     await change('إلى تاريخ', '2026-03-10')
     expect(calls().at(-1)).toMatchObject({
-      action: VIEWED, page: 1, from: new Date(2026, 2, 10).toISOString(), to: new Date(2026, 2, 10, 23, 59, 59).toISOString(),
+      action: VIEWED, page: 1, from: '2026-03-09T21:00:00.000Z', to: '2026-03-10T20:59:59.000Z',
     })
     expect(rows()).toHaveLength(1)
     expect(rows()[0].textContent).toContain('مشرف اصطناعي')

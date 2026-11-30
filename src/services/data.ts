@@ -401,11 +401,10 @@ export interface AuditQuery { action: string; from: string; to: string; page: nu
 export interface AuditPage extends PageResult<AuditEntry & { id: string }> { actions: string[]; snapshot?: string }
 export const AUDIT_PER_PAGE = 25
 
-/** حدّا اليوم المحلي كلحظتين ISO؛ الخادم يقارنهما بالتوقيت العالمي. */
+/** حدّا اليوم بتوقيت المنصة (دمشق، UTC+3 ثابت) — نفس التوقيت الذي تُعرض به السجلات. */
 const dayBound = (date: string, end: boolean) => {
   if (!date) return undefined
-  const [y, m, d] = date.split('-').map(Number)
-  const at = end ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d)
+  const at = new Date(`${date}T${end ? '23:59:59' : '00:00:00'}+03:00`)
   return Number.isNaN(at.getTime()) ? undefined : at.toISOString()
 }
 
@@ -428,7 +427,7 @@ export async function listAuditPage(query: AuditQuery): Promise<AuditPage> {
     action: query.action || undefined,
     from: dayBound(query.from, false),
     to: dayBound(query.to, true),
-    snapshot: query.page > 1 ? query.snapshot : undefined,
+    snapshot: query.snapshot,
     page: query.page,
     per_page: AUDIT_PER_PAGE,
   })

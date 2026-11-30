@@ -17,11 +17,12 @@ export default function Audit() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(1)
-  // حدّ اللقطة يأتي من الصفحة الأولى ويُرسل مع الصفحات التالية لنفس الشرط.
+  // حدّ اللقطة يأتي من أول قراءة ويُرسل مع كل صفحة لنفس الشرط، حتى عند العودة للصفحة الأولى؛ «تحديث» يبدأ لقطة جديدة.
   const snapshot = useRef<{ key: string; token?: string }>({ key: '' })
   const condition = (set: (value: string) => void) => (value: string) => { set(value); setPage(1) }
   const invalidRange = from !== '' && to !== '' && to < from
-  const filterKey = JSON.stringify([action, from, to])
+  const [refresh, setRefresh] = useState(0)
+  const filterKey = JSON.stringify([action, from, to, refresh])
   const queryKey = `${filterKey}:${page}`
   const { data: loaded, loading: pageLoading, error, reload } = useAsync(
     async () => {
@@ -30,7 +31,7 @@ export default function Audit() {
         action, from, to, page,
         snapshot: snapshot.current.key === filterKey ? snapshot.current.token : undefined,
       })
-      if (page === 1) snapshot.current = { key: filterKey, token: result.snapshot }
+      if (snapshot.current.key !== filterKey) snapshot.current = { key: filterKey, token: result.snapshot }
       return { ...result, queryKey }
     },
     [queryKey],
@@ -71,7 +72,7 @@ export default function Audit() {
             {filtered && (
               <Btn tone="ghost" className="px-3 py-2 text-[12px]" onClick={() => { setAction(''); setFrom(''); setTo(''); setPage(1) }}>إزالة التصفية</Btn>
             )}
-            <Btn tone="outline" className="px-3 py-2 text-[12px]" onClick={() => { if (page === 1) void reload(); else setPage(1) }}>تحديث</Btn>
+            <Btn tone="outline" className="px-3 py-2 text-[12px]" onClick={() => { setRefresh(value => value + 1); setPage(1) }}>تحديث</Btn>
           </div>
           {full && <Btn tone="outline" className="px-3 py-1.5 text-[12px]">تصدير السجل</Btn>}
         </div>

@@ -123,15 +123,15 @@ describe('paginated dashboard data', () => {
     })
     const { listAuditPage } = await import('./data')
 
-    const result = await listAuditPage({ action: 'patient.record_viewed', from: '2026-03-10', to: '2026-03-11', page: 1, snapshot: 'stale' })
+    const result = await listAuditPage({ action: 'patient.record_viewed', from: '2026-03-10', to: '2026-03-11', page: 1 })
 
     expect(result).toMatchObject({ page: 1, lastPage: 9, total: 210, snapshot: 'snap-1', actions: ['patient.record_viewed'] })
     expect(result.rows.map((row) => [row.id, row.action])).toEqual([['one', 'Action one']])
     expect(api.audit).toHaveBeenCalledTimes(1)
     expect(api.audit).toHaveBeenCalledWith({
       action: 'patient.record_viewed',
-      from: new Date(2026, 2, 10).toISOString(),
-      to: new Date(2026, 2, 11, 23, 59, 59).toISOString(),
+      from: '2026-03-09T21:00:00.000Z',
+      to: '2026-03-11T20:59:59.000Z',
       snapshot: undefined,
       page: 1,
       per_page: 25,
