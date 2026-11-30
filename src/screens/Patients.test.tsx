@@ -6,7 +6,8 @@ import { installDom, mount } from '../test/dom'
 
 type Filters = { search?: string; safety_flag?: boolean; is_active?: boolean; compliance_level?: string; unassigned?: boolean; page?: number; per_page?: number }
 const { patients, therapists } = vi.hoisted(() => ({ patients: vi.fn(), therapists: vi.fn() }))
-vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ role: 'admin' }) }))
+const session = vi.hoisted(() => ({ role: 'admin' }))
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => session }))
 vi.mock('../api/admin', () => ({ adminApi: { patients, therapists } }))
 
 /** 40 مريضاً اصطناعياً: 18 «أحمد»، 17 «باسل»، 5 «جود» في خطر. */
@@ -148,12 +149,27 @@ it('applies and removes a filter with the expected ids and pages through every r
   }
 })
 
+it('never asks the server for compliance when the role cannot read clinical measures', async () => {
+  const { view, text } = await open()
+  try {
+    expect(text()).toContain('في خطر (5)')
+    expect(text()).not.toContain('غير ملتزم')
+    expect(view.container.querySelector('[aria-label="تصفية حسب الالتزام"]')).toBeNull()
+    expect(listCalls().some(call => call.compliance_level !== undefined)).toBe(false)
+  } finally {
+    await view.unmount()
+  }
+})
+
 it('shows chip counts from server totals rather than the visible page', async () => {
+  session.role = 'super_admin'
   const { view, text } = await open()
   try {
     expect(text()).toContain('في خطر (5)')
     expect(text()).toContain('غير ملتزم (5)')
+    expect(view.container.querySelector('[aria-label="تصفية حسب الالتزام"]')).not.toBeNull()
   } finally {
+    session.role = 'admin'
     await view.unmount()
   }
 })

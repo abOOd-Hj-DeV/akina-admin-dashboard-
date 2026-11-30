@@ -112,7 +112,7 @@ export default function PatientProfile() {
               <Field k="الحالة" v={p.status} />
               <Field k="الاشتراك" v={p.subscription} />
               <Field k="آخر نشاط" v={formatAdminDate(p.lastActivity)} />
-              <Field k="نسبة الالتزام" v={`${p.compliance}%`} />
+              {!limited && <Field k="نسبة الالتزام" v={`${p.compliance}%`} />}
             </div>
           )}
           {tabs[tab] === 'المعالج والبرنامج' && (

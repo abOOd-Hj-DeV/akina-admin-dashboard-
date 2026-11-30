@@ -40,7 +40,6 @@ export default function Patients() {
   const loading = pageLoading || (loaded !== undefined && patientData === undefined && !error)
   const lastPage = patientData?.lastPage
   if (!error && lastPage !== undefined && page > lastPage) setPage(lastPage)
-  const { data: counts, loading: countsLoading, error: countsError } = useAsync(patientCounts)
   const { data: therapistData, loading: therapistsLoading, error: therapistsError, reload: reloadTherapists } = useAsync(
     canListTherapists ? listTherapistNames : () => Promise.resolve([]),
     [role, canListTherapists],
@@ -50,6 +49,7 @@ export default function Patients() {
   const hideClinical = a.mask === 'no-clinical' || a.mask === 'status-only'
   const anon = a.mask === 'no-identity'
   const statusOnly = a.mask === 'status-only'
+  const { data: counts, loading: countsLoading, error: countsError } = useAsync(() => patientCounts(!hideClinical), [hideClinical])
 
   const cols = statusOnly
     ? ['رقم الملف', 'حالة الحساب', 'آخر نشاط', 'إجراءات']
@@ -65,8 +65,8 @@ export default function Patients() {
       />
       {!statusOnly && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <Chip icon={<Icon name="doc" size={14} />} label="بحاجة لتقرير" count={<DataValue loading={countsLoading} error={countsError} value={counts?.lowCompliance} />} tone="blue" />
-          <Chip icon={<Icon name="warn" size={14} />} label="غير ملتزم" count={<DataValue loading={countsLoading} error={countsError} value={counts?.lowCompliance} />} tone="amber" />
+          {!hideClinical && <Chip icon={<Icon name="doc" size={14} />} label="بحاجة لتقرير" count={<DataValue loading={countsLoading} error={countsError} value={counts?.lowCompliance} />} tone="blue" />}
+          {!hideClinical && <Chip icon={<Icon name="warn" size={14} />} label="غير ملتزم" count={<DataValue loading={countsLoading} error={countsError} value={counts?.lowCompliance} />} tone="amber" />}
           <Chip icon={<Icon name="alert" size={14} />} label="في خطر" count={<DataValue loading={countsLoading} error={countsError} value={counts?.atRisk} />} tone="red" />
         </div>
       )}
@@ -85,12 +85,12 @@ export default function Patients() {
           </select>
           {!statusOnly && (
             <>
-              <select aria-label="تصفية حسب الالتزام" className={selectClass} value={compliance} onChange={e => condition(setCompliance)(e.target.value as ComplianceFilter)}>
+              {!hideClinical && <select aria-label="تصفية حسب الالتزام" className={selectClass} value={compliance} onChange={e => condition(setCompliance)(e.target.value as ComplianceFilter)}>
                 <option value="">كل مستويات الالتزام</option>
                 <option value="high">التزام مرتفع</option>
                 <option value="medium">التزام متوسط</option>
                 <option value="low">التزام منخفض</option>
-              </select>
+              </select>}
               <label className="flex items-center gap-2 text-[13px] text-[#657381]">
                 <input type="checkbox" checked={unassigned} onChange={e => condition(setUnassigned)(e.target.checked)} />
                 بلا معالج

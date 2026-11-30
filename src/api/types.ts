@@ -54,15 +54,16 @@ export interface ApiOverview {
 
 export interface ApiAdminPatient {
   id: string
-  full_name: string
-  email: string
-  whatsapp_number: string
+  // الخادم يرسل null لما لا يحق للدور قراءته (الهوية للمشرف السريري، المقاييس السريرية للمدير)
+  full_name: string | null
+  email: string | null
+  whatsapp_number: string | null
   is_active: boolean
   deletion_scheduled_at: string | null
   last_login: string | null
   joined_at: string
   safety_flag: boolean
-  compliance_level: 'high' | 'medium' | 'low'
+  compliance_level: 'high' | 'medium' | 'low' | null
   therapist: { id: string; full_name: string } | null
   upcoming_sessions_count: number
 }

@@ -28,12 +28,12 @@ const COMPLIANCE_PCT = { high: 85, medium: 60, low: 35 } as const
 
 const mapPatient = (p: ApiAdminPatient): Patient => ({
   id: p.id,
-  name: p.full_name,
+  name: p.full_name ?? '',
   therapistId: p.therapist?.full_name ?? '—',
   status: p.safety_flag ? 'في خطر' : p.is_active ? 'نشط' : 'مجمّد',
   subscription: '—',
   progress: p.upcoming_sessions_count,
-  compliance: COMPLIANCE_PCT[p.compliance_level],
+  compliance: p.compliance_level ? COMPLIANCE_PCT[p.compliance_level] : 0,
   lastActivity: p.last_login ?? '—',
   needsReport: p.compliance_level === 'low',
 })
@@ -244,7 +244,7 @@ export async function listPatientsPage(query: PatientQuery): Promise<PageResult<
 }
 
 /** أعداد المؤشرات من إجمالي الخادم، لا من الصفحة المعروضة. */
-export async function patientCounts(): Promise<{ lowCompliance: number; atRisk: number }> {
+export async function patientCounts(clinical = true): Promise<{ lowCompliance: number; atRisk: number }> {
   if (API_MOCK) {
     return wait({
       lowCompliance: mock.patients.filter(p => p.compliance < 50).length,
@@ -253,7 +253,8 @@ export async function patientCounts(): Promise<{ lowCompliance: number; atRisk: 
   }
   const total = async (filters: Parameters<typeof adminApi.patients>[0]) =>
     onePage(await adminApi.patients({ ...filters, page: 1, per_page: 1 }), 1).total
-  const [lowCompliance, atRisk] = await Promise.all([total({ compliance_level: 'low' }), total({ safety_flag: true })])
+  // الخادم يرفض تصفية الالتزام لمن لا يقرأ المقاييس السريرية
+  const [lowCompliance, atRisk] = await Promise.all([clinical ? total({ compliance_level: 'low' }) : 0, total({ safety_flag: true })])
   return { lowCompliance, atRisk }
 }
 
