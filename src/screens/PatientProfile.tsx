@@ -30,10 +30,14 @@ export default function PatientProfile() {
   const { role } = useAuth()
   const [params] = useSearchParams()
   const patientId = params.get('id')
-  const { data: p, loading: patientLoading, error: patientError, reload: reloadPatient } = useAsync(
-    () => getPatient(patientId),
+  const { data: loaded, loading: loadingPatient, error: patientError, reload: reloadPatient } = useAsync(
+    () => getPatient(patientId).then(patient => ({ patient, patientId })),
     [patientId],
   )
+  // أثناء تبديل المعرّف لا يُعرض الملف السابق: النتيجة تُقبل فقط إن كانت للمعرّف الحالي.
+  const current = loaded?.patientId === patientId ? loaded : undefined
+  const p = current?.patient
+  const patientLoading = loadingPatient || (loaded !== undefined && current === undefined && !patientError)
   const redFlagAccess = role ? access(role, 'red-flags') : { level: 'denied' as const }
   const canListRedFlags = redFlagAccess.level === 'full'
   const { data: flagData, loading: flagsLoading, error: flagsError, reload: reloadFlags } = useAsync(

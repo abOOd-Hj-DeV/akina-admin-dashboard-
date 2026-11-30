@@ -28,7 +28,7 @@ export const adminApi = {
   notifications: () => api.get<Page<unknown>>('/api/v1/admin/notifications'),
 
   // المرضى — admin, super_admin, clinical_supervisor
-  patients: (f: { search?: string; therapist_id?: string; unassigned?: boolean; safety_flag?: boolean; compliance_level?: string; is_active?: boolean; page?: number } = {}) =>
+  patients: (f: { search?: string; therapist_id?: string; unassigned?: boolean; safety_flag?: boolean; compliance_level?: string; is_active?: boolean; page?: number; per_page?: number } = {}) =>
     api.get<Page<ApiAdminPatient>>(`/api/v1/admin/patients${qs(f)}`),
   patient: (id: string) => api.get<{ data: ApiAdminPatientDetail }>(`/api/v1/admin/patients/${id}`),
 
@@ -126,6 +126,6 @@ export const adminApi = {
   cancelInvitation: (id: string) => api.del(`/api/v1/admin/users/${id}/invitation`),
 
   // السجل — admin, super_admin
-  audit: (f: { action?: string; actor_id?: string; page?: number } = {}) =>
-    api.get<Page<ApiAuditEntry>>(`/api/v1/admin/audit${qs(f)}`),
+  audit: (f: { action?: string; user_id?: string; from?: string; to?: string; snapshot?: string; page?: number; per_page?: number } = {}) =>
+    api.get<Page<ApiAuditEntry> & { actions?: string[]; snapshot?: string }>(`/api/v1/admin/audit${qs(f)}`),
 }

@@ -192,8 +192,70 @@ const fetchTicketPages = async (): Promise<ApiSupportTicket[]> => {
   return records
 }
 
-export const listPatients = (f?: Parameters<typeof adminApi.patients>[0]) =>
-  API_MOCK ? wait(mock.patients) : fetchPages(page => adminApi.patients({ ...f, page })).then(rows => rows.map(mapPatient))
+export interface PageResult<T> { rows: T[]; page: number; lastPage: number; total: number }
+
+/** صفحة واحدة من الخادم؛ يُرفض الرد إن لم يطابق الصفحة المطلوبة حتى لا تُعرض صفحة مكان أخرى. */
+const onePage = <T,>(response: { data: T[]; pagination?: { current_page: number; last_page: number; total: number } }, page: number): PageResult<T> => {
+  const pagination = response.pagination
+  if (!Array.isArray(response.data) || !pagination || pagination.current_page !== page
+    || !Number.isInteger(pagination.last_page) || pagination.last_page < 1
+    || !Number.isInteger(pagination.total) || pagination.total < 0) {
+    throw new Error('تعذّر تحميل البيانات بسبب ترقيم صفحات غير صالح.')
+  }
+  return { rows: response.data, page, lastPage: pagination.last_page, total: pagination.total }
+}
+
+export type PatientStatusFilter = '' | 'risk' | 'active' | 'inactive'
+export type ComplianceFilter = '' | 'high' | 'medium' | 'low'
+export interface PatientQuery { search: string; status: PatientStatusFilter; compliance: ComplianceFilter; unassigned: boolean; page: number }
+export const PATIENTS_PER_PAGE = 15
+
+const patientFilters = ({ search, status, compliance, unassigned }: Omit<PatientQuery, 'page'>) => ({
+  search: search.trim() || undefined,
+  safety_flag: status === 'risk' ? true : undefined,
+  is_active: status === 'active' ? true : status === 'inactive' ? false : undefined,
+  compliance_level: compliance || undefined,
+  unassigned: unassigned || undefined,
+})
+
+const mockPatientRows = ({ search, status, compliance, unassigned }: Omit<PatientQuery, 'page'>) => {
+  const term = search.trim().toLowerCase()
+  const level = (value: number) => (value >= 70 ? 'high' : value >= 50 ? 'medium' : 'low')
+  return mock.patients.filter(p =>
+    (!term || p.name.toLowerCase().includes(term))
+    && (!status || (status === 'risk' ? p.status === 'في خطر' : status === 'inactive' ? p.status === 'مجمّد' : p.status !== 'مجمّد'))
+    && (!compliance || level(p.compliance) === compliance)
+    && (!unassigned || !p.therapistId))
+}
+
+/** صفحة مرضى واحدة بمعاملات الخادم الفعلية (search والفلاتر والصفحة). */
+export async function listPatientsPage(query: PatientQuery): Promise<PageResult<Patient>> {
+  if (API_MOCK) {
+    const rows = mockPatientRows(query)
+    return wait({
+      rows: rows.slice((query.page - 1) * PATIENTS_PER_PAGE, query.page * PATIENTS_PER_PAGE),
+      page: query.page,
+      lastPage: Math.max(1, Math.ceil(rows.length / PATIENTS_PER_PAGE)),
+      total: rows.length,
+    })
+  }
+  const page = onePage(await adminApi.patients({ ...patientFilters(query), page: query.page, per_page: PATIENTS_PER_PAGE }), query.page)
+  return { ...page, rows: page.rows.map(mapPatient) }
+}
+
+/** أعداد المؤشرات من إجمالي الخادم، لا من الصفحة المعروضة. */
+export async function patientCounts(): Promise<{ lowCompliance: number; atRisk: number }> {
+  if (API_MOCK) {
+    return wait({
+      lowCompliance: mock.patients.filter(p => p.compliance < 50).length,
+      atRisk: mock.patients.filter(p => p.status === 'في خطر').length,
+    })
+  }
+  const total = async (filters: Parameters<typeof adminApi.patients>[0]) =>
+    onePage(await adminApi.patients({ ...filters, page: 1, per_page: 1 }), 1).total
+  const [lowCompliance, atRisk] = await Promise.all([total({ compliance_level: 'low' }), total({ safety_flag: true })])
+  return { lowCompliance, atRisk }
+}
 
 export async function listTherapists(f: Parameters<typeof adminApi.therapists>[0], mockRole?: Role | null) {
   if (!API_MOCK) return adminApi.therapists(f)
@@ -329,8 +391,49 @@ export const listPrograms = () =>
 export const getOverview = (): Promise<ApiOverview | null> =>
   API_MOCK ? wait(null) : adminApi.overview().then(r => r.data)
 
-export const listAudit = () =>
-  API_MOCK ? wait(mock.auditLog) : fetchPages(page => adminApi.audit({ page })).then(rows => rows.map(mapAudit))
+export interface AuditQuery { action: string; from: string; to: string; page: number; snapshot?: string }
+export interface AuditPage extends PageResult<AuditEntry & { id: string }> { actions: string[]; snapshot?: string }
+export const AUDIT_PER_PAGE = 25
+
+/** حدّا اليوم المحلي كلحظتين ISO؛ الخادم يقارنهما بالتوقيت العالمي. */
+const dayBound = (date: string, end: boolean) => {
+  if (!date) return undefined
+  const [y, m, d] = date.split('-').map(Number)
+  const at = end ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d)
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString()
+}
+
+/** صفحة واحدة من سجل التدقيق. الصفحات التالية تُطلب بحدّ لقطة الصفحة الأولى فلا تتحرك الصفوف. */
+export async function listAuditPage(query: AuditQuery): Promise<AuditPage> {
+  if (API_MOCK) {
+    const rows = mock.auditLog
+      .filter(e => (!query.action || e.action === query.action)
+        && (!query.from || e.time.slice(0, 10) >= query.from) && (!query.to || e.time.slice(0, 10) <= query.to))
+      .map((e, index) => ({ ...e, id: `mock-${index}` }))
+    return wait({
+      rows: rows.slice((query.page - 1) * AUDIT_PER_PAGE, query.page * AUDIT_PER_PAGE),
+      page: query.page,
+      lastPage: Math.max(1, Math.ceil(rows.length / AUDIT_PER_PAGE)),
+      total: rows.length,
+      actions: [...new Set(mock.auditLog.map(e => e.action))],
+    })
+  }
+  const response = await adminApi.audit({
+    action: query.action || undefined,
+    from: dayBound(query.from, false),
+    to: dayBound(query.to, true),
+    snapshot: query.page > 1 ? query.snapshot : undefined,
+    page: query.page,
+    per_page: AUDIT_PER_PAGE,
+  })
+  const page = onePage(response, query.page)
+  return {
+    ...page,
+    rows: page.rows.map(row => ({ ...mapAudit(row), id: row.id })),
+    actions: Array.isArray(response.actions) ? response.actions : [],
+    snapshot: typeof response.snapshot === 'string' ? response.snapshot : undefined,
+  }
+}
 
 export const listFaqs = (): Promise<ApiFaq[]> =>
   API_MOCK ? wait([
@@ -345,10 +448,17 @@ export const getPatient = (id?: string | null): Promise<(Patient & { therapistNa
     if (!patient) return wait(null)
     return wait({ ...patient, therapistName: mock.therapists.find(therapist => therapist.id === patient.therapistId)?.full_name })
   }
-  return adminApi.patient(id).then(({ data }) => ({
-    ...mapPatient(data),
-    therapistName: data.therapist === null ? null : data.therapist?.full_name?.trim() || undefined,
-  }))
+  return adminApi.patient(id).then(({ data }) => {
+    // لا يُعرض ملف غير المطلوب: معرّف الرد يجب أن يطابق المعرّف المطلوب.
+    if (data?.id !== id) throw new Error('تعذّر تحميل ملف المريض: الرد لا يطابق المعرّف المطلوب.')
+    return {
+      ...mapPatient(data),
+      therapistName: data.therapist === null ? null : data.therapist?.full_name?.trim() || undefined,
+    }
+  }, (cause: unknown) => {
+    if (cause instanceof ApiError && cause.status === 404) return null
+    throw cause
+  })
 }
 
 export interface FeedItem { text: string; by: string; at: string; dot: string }
