@@ -1,72 +1,211 @@
+import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { listPrograms } from '../services/data'
+import { API_MOCK, ApiError } from '../api/client'
+import { adminApi } from '../api/admin'
+import type { ApiProgram, ApiProgramModule } from '../api/types'
+import { listProgramLibrary } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Btn, Card, DataState, PageHeader } from '../components/ui'
 
-/** مكتبة البرامج: المشرف+الرئيسي كامل، Admin قراءة، مدير المحتوى = المحتوى غير العلاجي فقط */
+const field = 'w-full rounded-xl border border-[#ebebeb] px-4 py-2.5 text-[14px] outline-none focus:border-[#1d919e]'
+
+const reason = (e: unknown) => {
+  if (e instanceof ApiError) {
+    if (e.status === 403) return 'رفض الخادم العملية: لا تملك صلاحية تعديل البرامج.'
+    const details = Object.values(e.errors ?? {}).flat()
+    if (details.length) return details.join(' ')
+    if (e.message) return e.message
+  }
+  return 'تعذّر الحفظ. لم يتغير شيء على الخادم.'
+}
+
+type Panel = { id: string; mode: 'preview' | 'edit' } | null
+type ModuleDraft = { title: string; description: string; body: string }
+const emptyModule: ModuleDraft = { title: '', description: '', body: '' }
+
+/** مكتبة البرامج: المشرف السريري + المدير الرئيسي كتابة، المدير قراءة فقط (والخادم يفرض ذلك) */
 export default function Programs() {
   const { role } = useAuth()
   const a = role ? access(role, 'programs') : { level: 'denied' as const }
-  const { data, loading, error, reload } = useAsync(listPrograms)
+  const canWrite = a.level === 'full' && !API_MOCK
+  const { data, loading, error, reload } = useAsync(listProgramLibrary)
   const programs = data ?? []
-  const nonTher = a.mask === 'non-therapeutic'
-  const readOnly = a.level === 'read'
-  const list = nonTher ? programs.filter((p) => !p.therapeutic) : programs
+
+  const [panel, setPanel] = useState<Panel>(null)
+  const [creating, setCreating] = useState(false)
+  const [draft, setDraft] = useState({ name: '', description: '', is_core: false })
+  const [programDraft, setProgramDraft] = useState({ name: '', description: '' })
+  const [moduleDrafts, setModuleDrafts] = useState<Record<string, ModuleDraft>>({})
+  const [newModule, setNewModule] = useState<ModuleDraft>(emptyModule)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+
+  const run = async (action: () => Promise<unknown>, done: string, after?: () => void) => {
+    if (saving) return
+    setSaving(true); setErr(null); setNotice(null)
+    try {
+      await action()
+      after?.()
+      await reload()
+      setNotice(done)
+    } catch (e) {
+      setErr(reason(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const openEdit = (p: ApiProgram) => {
+    setProgramDraft({ name: p.name, description: p.description ?? '' })
+    setModuleDrafts({})
+    setNewModule(emptyModule)
+    setPanel({ id: p.id, mode: 'edit' })
+  }
+  const toggle = (p: ApiProgram, mode: 'preview' | 'edit') => {
+    if (panel?.id === p.id && panel.mode === mode) return setPanel(null)
+    if (mode === 'edit') return openEdit(p)
+    setPanel({ id: p.id, mode })
+  }
+  const moduleDraft = (m: ApiProgramModule): ModuleDraft =>
+    moduleDrafts[m.id] ?? { title: m.title, description: m.description, body: m.body ?? '' }
+  const setModuleDraft = (m: ApiProgramModule, patch: Partial<ModuleDraft>) =>
+    setModuleDrafts(all => ({ ...all, [m.id]: { ...moduleDraft(m), ...patch } }))
+
+  const create = () => {
+    if (!draft.name.trim() || !draft.description.trim()) return setErr('اسم البرنامج ووصفه مطلوبان.')
+    void run(
+      () => adminApi.createProgram({ name: draft.name.trim(), description: draft.description.trim(), is_core: draft.is_core }),
+      'تم إنشاء البرنامج وحفظه على الخادم.',
+      () => { setDraft({ name: '', description: '', is_core: false }); setCreating(false) },
+    )
+  }
+  const saveProgram = (p: ApiProgram) => {
+    if (!programDraft.name.trim() || !programDraft.description.trim()) return setErr('اسم البرنامج ووصفه مطلوبان.')
+    void run(
+      () => adminApi.updateProgram(p.id, { name: programDraft.name.trim(), description: programDraft.description.trim() }),
+      'تم حفظ بيانات البرنامج على الخادم.',
+    )
+  }
+  const addModule = (p: ApiProgram) => {
+    if (!newModule.title.trim() || !newModule.description.trim()) return setErr('عنوان الوحدة ووصفها مطلوبان.')
+    void run(
+      () => adminApi.createProgramModule(p.id, {
+        title: newModule.title.trim(), description: newModule.description.trim(), content_type: 'text', body: newModule.body,
+      }),
+      'تمت إضافة الوحدة وحفظها على الخادم.',
+      () => setNewModule(emptyModule),
+    )
+  }
+  const saveModule = (p: ApiProgram, m: ApiProgramModule) => {
+    const d = moduleDraft(m)
+    if (!d.title.trim() || !d.description.trim()) return setErr('عنوان الوحدة ووصفها مطلوبان.')
+    void run(
+      () => adminApi.updateProgramModule(p.id, m.id, { title: d.title.trim(), description: d.description.trim(), body: d.body }),
+      'تم حفظ نص الوحدة على الخادم.',
+      () => setModuleDrafts(({ [m.id]: _saved, ...rest }) => rest),
+    )
+  }
 
   return (
     <>
       <PageHeader
         title="مكتبة البرامج"
-        sub={
-          nonTher
-            ? 'صلاحيتك تشمل المحتوى غير العلاجي فقط'
-            : readOnly
-              ? 'قراءة فقط'
-              : 'البرامج الأساسية (Core) والاختيارية (Optional)'
-        }
+        sub={canWrite ? 'البرامج الأساسية (Core) والاختيارية (Optional)' : 'قراءة فقط'}
+        action={canWrite ? <Btn onClick={() => { setCreating(v => !v); setErr(null); setNotice(null) }}>+ برنامج جديد</Btn> : undefined}
       />
-      {!nonTher && (
-        <div className="mb-4 flex gap-2 text-[12px]">
-          <Badge tone="teal">Core — ثابت لا يُعدّل إلا باعتماد</Badge>
-          <Badge tone="purple">Optional — يضبطه المشرف فقط</Badge>
-        </div>
+      {notice && <p role="status" className="mb-3 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-[13px] text-green-800">{notice}</p>}
+      {err && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-700">{err}</p>}
+      {canWrite && creating && (
+        <Card className="mb-4 space-y-3">
+          <input aria-label="اسم البرنامج" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} placeholder="اسم البرنامج" maxLength={120} className={field} />
+          <textarea aria-label="وصف البرنامج" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder="وصف البرنامج" rows={3} className={field} />
+          <label className="flex items-center gap-2 text-[13px] text-[#657381]">
+            <input type="checkbox" checked={draft.is_core} onChange={e => setDraft({ ...draft, is_core: e.target.checked })} /> برنامج أساسي (Core)
+          </label>
+          <div className="flex gap-2">
+            <Btn tone="green" disabled={saving} onClick={create}>حفظ البرنامج</Btn>
+            <Btn tone="ghost" onClick={() => setCreating(false)}>إلغاء</Btn>
+          </div>
+        </Card>
       )}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <DataState loading={loading} error={error} hasData={data !== undefined} empty={data !== undefined && list.length === 0} onRetry={reload} />
-        {list.map((p) => (
-          <Card key={p.id}>
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[16px] font-bold text-[#0a0a0a]">{p.title}</span>
-                  <Badge tone={p.kind === 'أساسي' ? 'teal' : p.kind === 'اختياري' ? 'purple' : 'gray'}>{p.kind}</Badge>
-                </div>
-                <div className="mt-1 text-[12px] text-[#657381]">
-                  {p.id} · {p.modules} وحدة · {p.therapeutic ? 'محتوى علاجي' : 'محتوى عام'}
-                </div>
-              </div>
-              <Badge tone={p.status === 'منشور' ? 'green' : p.status === 'مسودة' ? 'amber' : 'gray'}>{p.status}</Badge>
-            </div>
-            <div className="mt-4 flex gap-2">
-              <Btn tone="ghost" className="px-3 py-1.5 text-[12px]">معاينة الوحدات</Btn>
-              {a.level === 'full' && (
-                <>
-                  <Btn tone="outline" className="px-3 py-1.5 text-[12px]">تحرير</Btn>
-                  {p.status === 'منشور' ? (
-                    <Btn tone="ghost" className="px-3 py-1.5 text-[12px] text-[#657381]">أرشفة</Btn>
-                  ) : (
-                    <Btn tone="green" className="px-3 py-1.5 text-[12px]">نشر</Btn>
-                  )}
-                </>
-              )}
-              {nonTher && <Btn tone="outline" className="px-3 py-1.5 text-[12px]">تحرير المحتوى</Btn>}
-            </div>
-          </Card>
-        ))}
+      <div className="mb-4 flex gap-2 text-[12px]">
+        <Badge tone="teal">Core — ثابت لا يُعدّل إلا باعتماد</Badge>
+        <Badge tone="purple">Optional — يضبطه المشرف فقط</Badge>
       </div>
-      {a.level === 'full' && <Btn className="mt-6">+ برنامج جديد</Btn>}
-      {nonTher && <Btn className="mt-6">+ محتوى جديد</Btn>}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <DataState loading={loading} error={error} hasData={data !== undefined} empty={data !== undefined && programs.length === 0} onRetry={reload} />
+        {programs.map((p) => {
+          const modules = p.modules ?? []
+          const open = panel?.id === p.id ? panel.mode : null
+          return (
+            <Card key={p.id}>
+              <div data-program={p.id}>
+                <div className="flex items-center gap-2">
+                  <span className="text-[16px] font-bold text-[#0a0a0a]">{p.name}</span>
+                  <Badge tone={p.is_core ? 'teal' : 'purple'}>{p.is_core ? 'أساسي' : 'اختياري'}</Badge>
+                </div>
+                <div className="mt-1 text-[12px] text-[#657381]">{p.modules_count ?? modules.length} وحدة</div>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Btn tone="ghost" className="px-3 py-1.5 text-[12px]" onClick={() => toggle(p, 'preview')}>معاينة الوحدات</Btn>
+                  {canWrite && (
+                    <>
+                      <Btn tone="outline" className="px-3 py-1.5 text-[12px]" onClick={() => toggle(p, 'edit')}>تحرير</Btn>
+                      <span title="لا توجد سياسة أرشفة معتمدة في الخادم؛ الخيار معطّل ولا يستدعي الحذف.">
+                        <Btn tone="ghost" disabled className="px-3 py-1.5 text-[12px] text-[#657381]">أرشفة (غير متاحة)</Btn>
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {open === 'preview' && (
+                  <div data-preview className="mt-4 space-y-3 border-t border-[#ebebeb] pt-4">
+                    {p.description && <p className="text-[13px] leading-6 text-[#657381]">{p.description}</p>}
+                    {modules.length === 0 && <p className="text-[13px] text-[#657381]">لا توجد وحدات في هذا البرنامج.</p>}
+                    {modules.map((m, i) => (
+                      <div key={m.id} className="rounded-xl bg-[#f7f9fa] p-3">
+                        <div className="text-[14px] font-bold text-[#0a0a0a]">{i + 1}. {m.title}</div>
+                        <p className="mt-1 text-[12px] text-[#657381]">{m.description}</p>
+                        {m.body && <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-[#0a0a0a]">{m.body}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {canWrite && open === 'edit' && (
+                  <div data-editor className="mt-4 space-y-4 border-t border-[#ebebeb] pt-4">
+                    <div className="space-y-2">
+                      <input aria-label="اسم البرنامج" value={programDraft.name} onChange={e => setProgramDraft({ ...programDraft, name: e.target.value })} maxLength={120} className={field} />
+                      <textarea aria-label="وصف البرنامج" value={programDraft.description} onChange={e => setProgramDraft({ ...programDraft, description: e.target.value })} rows={2} className={field} />
+                      <Btn tone="green" disabled={saving} className="px-3 py-1.5 text-[12px]" onClick={() => saveProgram(p)}>حفظ بيانات البرنامج</Btn>
+                    </div>
+                    {modules.map((m, i) => {
+                      const d = moduleDraft(m)
+                      return (
+                        <div key={m.id} data-module={m.id} className="space-y-2 rounded-xl bg-[#f7f9fa] p-3">
+                          <div className="text-[12px] font-bold text-[#657381]">الوحدة {i + 1}</div>
+                          <input aria-label="عنوان الوحدة" value={d.title} onChange={e => setModuleDraft(m, { title: e.target.value })} maxLength={160} className={field} />
+                          <input aria-label="وصف الوحدة" value={d.description} onChange={e => setModuleDraft(m, { description: e.target.value })} className={field} />
+                          <textarea aria-label="نص الوحدة" value={d.body} onChange={e => setModuleDraft(m, { body: e.target.value })} rows={4} className={field} />
+                          <Btn tone="green" disabled={saving} className="px-3 py-1.5 text-[12px]" onClick={() => saveModule(p, m)}>حفظ الوحدة</Btn>
+                        </div>
+                      )
+                    })}
+                    <div data-new-module className="space-y-2 rounded-xl border border-dashed border-[#cfd8dc] p-3">
+                      <div className="text-[12px] font-bold text-[#657381]">وحدة جديدة</div>
+                      <input aria-label="عنوان الوحدة الجديدة" value={newModule.title} onChange={e => setNewModule({ ...newModule, title: e.target.value })} placeholder="عنوان الوحدة" maxLength={160} className={field} />
+                      <input aria-label="وصف الوحدة الجديدة" value={newModule.description} onChange={e => setNewModule({ ...newModule, description: e.target.value })} placeholder="وصف الوحدة" className={field} />
+                      <textarea aria-label="نص الوحدة الجديدة" value={newModule.body} onChange={e => setNewModule({ ...newModule, body: e.target.value })} placeholder="نص الوحدة" rows={3} className={field} />
+                      <Btn tone="outline" disabled={saving} className="px-3 py-1.5 text-[12px]" onClick={() => addModule(p)}>+ إضافة وحدة</Btn>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )
+        })}
+      </div>
     </>
   )
 }

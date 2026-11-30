@@ -3,16 +3,26 @@ import { api } from './client'
 import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
-  ApiAuditEntry, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment,
-  ApiEmergencyResources, ApiProgram, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiWithdrawal, CreateUserBody,
+  ApiAuditEntry, ApiClinicalReport, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment, ReportPeriod,
+  ApiEmergencyResources, ApiProgram, ApiProgramModule, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
   TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
 
 const qs = (params: Record<string, string | number | boolean | undefined>) => {
   const q = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v))
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') {
+    // الخادم يقبل القيم المنطقية 1/0 فقط؛ «true» تُرفض بـ422
+    q.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v))
+  }
   const s = q.toString()
   return s ? `?${s}` : ''
+}
+
+const periodQuery = ({ from, to }: ReportPeriod) => {
+  const query = new URLSearchParams()
+  if (from) query.set('from', from)
+  if (to) query.set('to', to)
+  return query.size ? `?${query}` : ''
 }
 
 export const adminApi = {
@@ -21,7 +31,7 @@ export const adminApi = {
   notifications: () => api.get<Page<unknown>>('/api/v1/admin/notifications'),
 
   // المرضى — admin, super_admin, clinical_supervisor
-  patients: (f: { search?: string; therapist_id?: string; unassigned?: boolean; safety_flag?: boolean; compliance_level?: string; is_active?: boolean; page?: number } = {}) =>
+  patients: (f: { search?: string; therapist_id?: string; unassigned?: boolean; safety_flag?: boolean; compliance_level?: string; is_active?: boolean; page?: number; per_page?: number } = {}) =>
     api.get<Page<ApiAdminPatient>>(`/api/v1/admin/patients${qs(f)}`),
   patient: (id: string) => api.get<{ data: ApiAdminPatientDetail }>(`/api/v1/admin/patients/${id}`),
 
@@ -47,12 +57,18 @@ export const adminApi = {
   reviewWithdrawal: (id: string, action: WithdrawalAction, note?: string) =>
     api.post(`/api/v1/admin/withdrawals/${id}/review`, { action, note }, true),
 
-  financeSummary: () => api.get<{ data: ApiFinanceSummary }>('/api/v1/admin/finance/summary'),
+  financeSummary: (period: ReportPeriod = {}) =>
+    api.get<{ data: ApiFinanceSummary }>(`/api/v1/admin/finance/summary${periodQuery(period)}`),
+  // مؤشرات سريرية مجمّعة — super_admin, clinical_supervisor
+  clinicalReport: (period: ReportPeriod = {}) =>
+    api.get<{ data: ApiClinicalReport }>(`/api/v1/admin/reports/clinical${periodQuery(period)}`),
 
   // الرايات الحمراء — + clinical_supervisor
   redFlags: (f: { status?: string; priority?: string; type?: string; page?: number } = {}) =>
     api.get<Page<ApiRedFlag> & { stats?: ApiRedFlagStats }>(`/api/v1/admin/red-flags${qs(f)}`),
   redFlag: (id: string) => api.get<{ data: ApiRedFlag }>(`/api/v1/admin/red-flags/${id}`),
+  redFlagContact: (id: string) =>
+    api.post<{ data: { patient_name: string | null; patient_whatsapp: string | null } }>(`/api/v1/admin/red-flags/${id}/contact`, {}),
   redFlagCounts: () => api.get<{ data: ApiRedFlagCounts }>('/api/v1/admin/red-flags/stats'),
   redFlagAssignees: () => api.get<{ data: ApiRedFlagAssignee[] }>('/api/v1/admin/red-flags/assignees'),
   assignRedFlag: (id: string, user_id: string) =>
@@ -69,6 +85,10 @@ export const adminApi = {
   updateProgram: (id: string, body: Partial<{ name: string; description: string; is_core: boolean }>) =>
     api.put<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}`, body),
   deleteProgram: (id: string) => api.del(`/api/v1/admin/programs/${id}`),
+  createProgramModule: (programId: string, body: { title: string; description: string; content_type: 'text' | 'video'; body?: string }) =>
+    api.post<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules`, body, true),
+  updateProgramModule: (programId: string, moduleId: string, body: Partial<{ title: string; description: string; body: string }>) =>
+    api.put<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules/${moduleId}`, body),
   packages: () => api.get<Page<unknown>>('/api/v1/admin/packages'),
 
   // طلبات الملفات — admin, super_admin فقط
@@ -93,16 +113,16 @@ export const adminApi = {
     api.post(`/api/v1/admin/support/${id}/status`, { status }),
 
   // تبديل المعالج — + clinical_supervisor
-  therapistSwitches: () => api.get<Page<unknown>>('/api/v1/admin/therapist-switches'),
+  therapistSwitches: (f: { status?: ApiTherapistSwitch['status']; page?: number } = {}) =>
+    api.get<Page<ApiTherapistSwitch>>(`/api/v1/admin/therapist-switches${qs(f)}`),
   reviewSwitch: (id: string, action: 'approve' | 'reject', note?: string) =>
-    api.post(`/api/v1/admin/therapist-switches/${id}/review`, { action, note }, true),
+    api.post<{ data: ApiTherapistSwitch }>(`/api/v1/admin/therapist-switches/${id}/review`, { action, note }, true),
 
   // الأسئلة الشائعة — + content_manager
   faqs: (f: { page?: number } = {}) => api.get<Page<ApiFaq>>(`/api/v1/admin/faqs${qs(f)}`),
-  createFaq: (body: { question: string; answer: string; sort_order?: number }) => api.post('/api/v1/admin/faqs', body, true),
-  updateFaq: (id: string, body: Partial<{ question: string; answer: string; sort_order: number }>) =>
+  createFaq: (body: { question: string; answer: string; is_published: boolean; sort_order?: number }) => api.post('/api/v1/admin/faqs', body, true),
+  updateFaq: (id: string, body: Partial<{ question: string; answer: string; is_published: boolean; sort_order: number }>) =>
     api.put(`/api/v1/admin/faqs/${id}`, body),
-  deleteFaq: (id: string) => api.del(`/api/v1/admin/faqs/${id}`),
 
   // المستخدمون — + clinical_supervisor
   users: (f: { role?: string; search?: string; page?: number } = {}) =>
@@ -115,6 +135,6 @@ export const adminApi = {
   cancelInvitation: (id: string) => api.del(`/api/v1/admin/users/${id}/invitation`),
 
   // السجل — admin, super_admin
-  audit: (f: { action?: string; actor_id?: string; page?: number } = {}) =>
-    api.get<Page<ApiAuditEntry>>(`/api/v1/admin/audit${qs(f)}`),
+  audit: (f: { action?: string; user_id?: string; from?: string; to?: string; snapshot?: string; page?: number; per_page?: number } = {}) =>
+    api.get<Page<ApiAuditEntry> & { actions?: string[]; snapshot?: string }>(`/api/v1/admin/audit${qs(f)}`),
 }

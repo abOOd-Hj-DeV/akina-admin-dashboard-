@@ -41,7 +41,7 @@ export default function Clinical() {
               <div className="flex-1">
                 <div className="flex items-center gap-2">
                   <h3 className="text-[16px] font-bold text-[#0a0a0a]">
-                    بلاغ سريري — {role === 'super_admin' ? f.patientName : 'مريض'}
+                    بلاغ سريري — مريض
                   </h3>
                   <Badge tone={priority.tone}>الأولوية: {priority.label}</Badge>
                   {f.status === 'resolved' && <Badge tone="green">تم الحل</Badge>}

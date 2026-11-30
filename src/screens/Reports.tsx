@@ -3,9 +3,10 @@ import { access } from '../auth/permissions'
 import { Btn, Card, DataState, PageHeader, StatCard } from '../components/ui'
 import Icon from '../components/Icon'
 import { API_MOCK } from '../api/client'
-import { getFinanceSummary, getOverview } from '../services/data'
+import { useState } from 'react'
+import { getClinicalReport, getFinanceSummary, getOverview } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
-import type { ApiFinanceSummary, ApiOverview } from '../api/types'
+import type { ApiClinicalReport, ApiFinanceSummary, ApiOverview, ReportPeriod } from '../api/types'
 import { formatAdminDate } from '../lib/format-date'
 
 /** مؤشرات العرض التجريبي فقط */
@@ -48,7 +49,6 @@ const statusLabels = {
   rejected: 'مرفوضة',
   paid: 'مدفوعة',
 } as const
-const paymentStatuses = ['approved', 'pending', 'rejected'] as const
 const withdrawalStatuses = ['pending', 'approved', 'rejected', 'paid'] as const
 const monthFormat = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { year: 'numeric', month: 'long', timeZone: 'UTC' })
 
@@ -75,47 +75,77 @@ function RevenueTable({ title, rows, currency }: {
   )
 }
 
+function clinicalReports(report: ApiClinicalReport | null) {
+  const flags = report?.red_flags
+  const open = flags ? Object.values(flags.open_by_priority).reduce((sum, count) => sum + count, 0) : null
+  const n = (value: number | undefined) => value === undefined ? '—' : String(value)
+  return [
+    { icon: <Icon name="flag" size={22} />, label: 'تنبيهات مفتوحة', value: open !== null ? String(open) : '—', sub: flags ? `${flags.open_by_priority.high} حرجة · ${flags.open_unassigned} بلا مسؤول` : '' },
+    { icon: <Icon name="flag" size={22} />, label: 'تنبيهات فُتحت في الفترة', value: n(flags?.opened_in_period), sub: flags ? `${flags.resolved_in_period} أُغلقت في الفترة` : '' },
+    { icon: <Icon name="calendar" size={22} />, label: 'جلسات مكتملة في الفترة', value: n(report?.sessions.completed_in_period), sub: '' },
+    { icon: <Icon name="brain" size={22} />, label: 'تقييمات مكتملة في الفترة', value: n(report?.assessments.completed_in_period), sub: '' },
+    { icon: <Icon name="book" size={22} />, label: 'وحدات مكتملة في الفترة', value: n(report?.modules.completed_in_period), sub: '' },
+    { icon: <Icon name="list" size={22} />, label: 'مرضى بالتزام مرتفع', value: n(report?.patients.by_compliance.high), sub: report ? `متوسط ${report.patients.by_compliance.medium} · منخفض ${report.patients.by_compliance.low}` : '' },
+    { icon: <Icon name="send" size={22} />, label: 'طلبات تغيير معالج معلّقة', value: n(report?.pending_therapist_switches), sub: '' },
+  ]
+}
+
 function FinanceReport({ summary, loading, error, reload }: {
   summary?: ApiFinanceSummary; loading: boolean; error: Error | null; reload: () => Promise<void>
 }) {
+  const money = (amount: string) => <bdi>{amount} {summary?.currency}</bdi>
+  const { payments, withdrawals, subscriptions } = summary ?? {}
   return (
     <section aria-label="الملخص المالي" className="mt-4 space-y-4">
       <h2 className="font-semibold">الملخص المالي</h2>
       <DataState loading={loading} error={error} hasData={!!summary} empty={!summary} onRetry={reload} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {paymentStatuses.map(status => (
+        <StatCard icon={<Icon name="receipt" size={22} />} label="الإيرادات المعتمدة في الفترة" loading={loading} error={error}
+          value={summary ? money(summary.revenue.approved_amount) : '—'}
+          sub={summary && !error && (summary.revenue.approved_count
+            ? `${summary.revenue.approved_count} حوالة معتمدة` : 'لا توجد إيرادات معتمدة في هذه الفترة')} />
+        {payments && (['pending', 'rejected'] as const).map(status => (
           <StatCard key={status} icon={<Icon name="receipt" size={22} />} label={`حوالات ${statusLabels[status]}`}
-            loading={loading} error={error}
-            value={summary ? <bdi>{summary.payments[status].amount} {summary.currency}</bdi> : '—'}
-            sub={summary && !error && `${summary.payments[status].count} عملية`} />
+            loading={loading} error={error} value={money(payments[status].amount)}
+            sub={!error && `${payments[status].count} عملية`} />
         ))}
+        {withdrawals && <>
+          <StatCard icon={<Icon name="money" size={22} />} label="إجمالي السحوبات" loading={loading} error={error}
+            value={money(withdrawals.total.amount)} sub={!error && `${withdrawals.total.count} طلب (بدون المرفوضة)`} />
+          <StatCard icon={<Icon name="money" size={22} />} label="سحوبات معلّقة" loading={loading} error={error}
+            value={money(withdrawals.pending.amount)} sub={!error && `${withdrawals.pending.count} طلب`} />
+        </>}
       </div>
       {summary && !error && (
         <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <h3 className="mb-3 font-semibold">طلبات السحب</h3>
-            <dl className="space-y-2 text-sm">
-              {withdrawalStatuses.map(status => (
-                <div key={status} className="flex justify-between gap-3">
-                  <dt>{statusLabels[status]}</dt>
-                  <dd>{summary.withdrawals[status].count} عملية · <bdi>{summary.withdrawals[status].amount} {summary.currency}</bdi></dd>
-                </div>
-              ))}
-            </dl>
-          </Card>
-          <Card>
-            <h3 className="mb-3 font-semibold">الاشتراكات حسب حالة التحقق</h3>
-            {Object.keys(summary.subscriptions).length ? (
+          {withdrawals && (
+            <Card>
+              <h3 className="mb-3 font-semibold">طلبات السحب حسب الحالة</h3>
               <dl className="space-y-2 text-sm">
-                {Object.entries(summary.subscriptions).map(([status, count]) => (
+                {withdrawalStatuses.map(status => (
                   <div key={status} className="flex justify-between gap-3">
-                    <dt>{Object.hasOwn(statusLabels, status) ? statusLabels[status as keyof typeof statusLabels] : 'حالة أخرى'}</dt>
-                    <dd>{count}</dd>
+                    <dt>{statusLabels[status]}</dt>
+                    <dd>{withdrawals[status].count} عملية · {money(withdrawals[status].amount)}</dd>
                   </div>
                 ))}
               </dl>
-            ) : <p className="text-sm text-muted">لا توجد اشتراكات.</p>}
-          </Card>
+            </Card>
+          )}
+          {subscriptions && (
+            <Card>
+              <h3 className="mb-3 font-semibold">الاشتراكات حسب حالة التحقق</h3>
+              {Object.keys(subscriptions).length ? (
+                <dl className="space-y-2 text-sm">
+                  {Object.entries(subscriptions).map(([status, count]) => (
+                    <div key={status} className="flex justify-between gap-3">
+                      <dt>{Object.hasOwn(statusLabels, status) ? statusLabels[status as keyof typeof statusLabels] : 'حالة أخرى'}</dt>
+                      <dd>{count}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : <p className="text-sm text-muted">لا توجد اشتراكات.</p>}
+            </Card>
+          )}
           <RevenueTable title="الإيرادات اليومية" currency={summary.currency} rows={summary.daily.map(row => ({
             key: row.date, label: formatAdminDate(row.date), amount: row.approved_amount,
           }))} />
@@ -133,15 +163,22 @@ export default function Reports() {
   const a = role ? access(role, 'reports') : { level: 'denied' as const }
   const kind: Kind = a.mask === 'clinical' || a.mask === 'earnings' ? a.mask : 'ops'
   const canReadFinance = role === 'finance_partner' || role === 'admin' || role === 'super_admin'
-  const overviewState = useAsync(
-    !API_MOCK && a.level !== 'denied' && kind !== 'earnings' ? getOverview : () => Promise.resolve(null),
-    [role, kind],
+  const [draft, setDraft] = useState<ReportPeriod>({})
+  const [period, setPeriod] = useState<ReportPeriod>({})
+  const invalidPeriod = !!draft.from && !!draft.to && draft.from > draft.to
+  // المشرف السريري لا يملك الملخص الإداري العام: يقرأ المؤشرات السريرية المجمّعة فقط
+  const overviewState = useAsync<ApiOverview | ApiClinicalReport | null>(
+    API_MOCK || a.level === 'denied' || kind === 'earnings' ? () => Promise.resolve(null)
+      : kind === 'clinical' ? () => getClinicalReport(period) : getOverview,
+    [role, kind, period.from, period.to],
   )
   const financeState = useAsync(
-    canReadFinance ? getFinanceSummary : () => Promise.resolve(undefined),
-    [role, kind],
+    canReadFinance ? () => getFinanceSummary(period, role !== 'finance_partner') : () => Promise.resolve(undefined),
+    [role, kind, period.from, period.to],
   )
-  const list = kind === 'earnings' ? [] : API_MOCK ? DEMO_REPORTS[kind] : overviewReports(kind, overviewState.data ?? null)
+  const list = kind === 'earnings' ? [] : API_MOCK ? DEMO_REPORTS[kind]
+    : kind === 'clinical' ? clinicalReports(overviewState.data as ApiClinicalReport | null ?? null)
+    : overviewReports(kind, overviewState.data as ApiOverview | null ?? null)
   const full = a.level === 'full'
 
   return (
@@ -154,6 +191,25 @@ export default function Reports() {
           : 'مؤشرات الأداء والتشغيل'
         }
       />
+      {(canReadFinance || kind === 'clinical') && (
+        <form aria-label="فترة التقرير" className="mb-4 flex flex-wrap items-end gap-3"
+          onSubmit={event => { event.preventDefault(); if (!invalidPeriod) setPeriod(draft) }}>
+          <label className="text-[13px] text-[#657381]">من
+            <input type="date" aria-label="من تاريخ" value={draft.from ?? ''} className="ms-2 rounded-lg border border-line-strong px-2 py-1.5"
+              onChange={event => setDraft(current => ({ ...current, from: event.target.value || undefined }))} />
+          </label>
+          <label className="text-[13px] text-[#657381]">إلى
+            <input type="date" aria-label="إلى تاريخ" value={draft.to ?? ''} className="ms-2 rounded-lg border border-line-strong px-2 py-1.5"
+              onChange={event => setDraft(current => ({ ...current, to: event.target.value || undefined }))} />
+          </label>
+          <Btn type="submit" disabled={invalidPeriod}>تطبيق الفترة</Btn>
+          {(period.from || period.to) && <Btn type="button" tone="outline" onClick={() => { setDraft({}); setPeriod({}) }}>كل الفترات</Btn>}
+          {invalidPeriod && <p role="alert" className="text-[13px] text-red-600">تاريخ البداية بعد تاريخ النهاية.</p>}
+        </form>
+      )}
+      {kind === 'clinical' && !API_MOCK && overviewState.error && (
+        <DataState loading={false} error={overviewState.error} hasData={false} onRetry={overviewState.reload} />
+      )}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {list.map((r) => (
           <StatCard

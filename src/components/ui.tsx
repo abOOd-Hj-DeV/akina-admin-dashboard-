@@ -124,17 +124,47 @@ export function Btn({ children, tone = 'primary', onClick, className = '', disab
   )
 }
 
-export function SearchBar({ placeholder = 'ابحث...' }: { placeholder?: string }) {
+export function SearchBar({ placeholder = 'ابحث...', value, onChange, children }: {
+  placeholder?: string
+  /** عند تمريرهما يصبح الحقل مربوطاً بحالة الشاشة، وتحل عناصر التصفية الفعلية محل الزر. */
+  value?: string
+  onChange?: (value: string) => void
+  children?: ReactNode
+}) {
   return (
-    <div className="flex gap-3">
-      <div className="relative flex-1">
+    <div className="flex flex-wrap gap-3">
+      <div className="relative min-w-56 flex-1">
         <input
+          type="search"
+          aria-label={placeholder}
           className="w-full rounded-xl border border-[#ebebeb] bg-white px-4 py-2.5 ps-10 text-[14px] outline-none focus:border-[#1d919e]"
           placeholder={placeholder}
+          {...(onChange ? { value: value ?? '', onChange: (e) => onChange(e.target.value) } : {})}
         />
         <span className="absolute right-3 top-2.5 text-[#657381]"><Icon name="search" size={18} /></span>
       </div>
-      <Btn tone="outline"><Icon name="filter" size={16} /> تصفية</Btn>
+      {onChange ? children : <Btn tone="outline"><Icon name="filter" size={16} /> تصفية</Btn>}
+    </div>
+  )
+}
+
+/** ترقيم فعلي: الصفحة والإجمالي من رد الخادم. */
+export function Pager({ label, page, lastPage, total, totalLabel, onPage }: {
+  label: string
+  page: number
+  lastPage: number
+  total: number
+  totalLabel: string
+  onPage: (page: number) => void
+}) {
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#657381]">
+      <p>{totalLabel}: {total}</p>
+      <nav aria-label={label} className="flex flex-wrap items-center gap-2">
+        <Btn tone="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>السابق</Btn>
+        <span>الصفحة {page} من {lastPage}</span>
+        <Btn tone="outline" disabled={page >= lastPage} onClick={() => onPage(page + 1)}>التالي</Btn>
+      </nav>
     </div>
   )
 }

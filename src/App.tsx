@@ -18,6 +18,7 @@ import Withdrawals from './screens/Withdrawals'
 import Programs from './screens/Programs'
 import DocRequests from './screens/DocRequests'
 import RedFlags from './screens/RedFlags'
+import TherapistSwitches from './screens/TherapistSwitches'
 import Reports from './screens/Reports'
 import Audit from './screens/Audit'
 import Settings from './screens/Settings'
@@ -37,6 +38,7 @@ const ROUTES: { screen: Screen; el: ReactElement }[] = [
   { screen: 'programs', el: <Programs /> },
   { screen: 'doc-requests', el: <DocRequests /> },
   { screen: 'red-flags', el: <RedFlags /> },
+  { screen: 'therapist-switches', el: <TherapistSwitches /> },
   { screen: 'reports', el: <Reports /> },
   { screen: 'audit', el: <Audit /> },
   { screen: 'settings', el: <Settings /> },

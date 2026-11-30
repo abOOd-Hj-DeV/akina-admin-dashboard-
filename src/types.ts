@@ -18,6 +18,7 @@ export type Screen =
   | 'programs'
   | 'doc-requests'
   | 'red-flags'
+  | 'therapist-switches'
   | 'reports'
   | 'audit'
   | 'settings'
@@ -52,8 +53,11 @@ export interface Payment {
 export interface RedFlag {
   id: string
   patientId: string
-  patientName: string
+  /** للعرض التجريبي فقط؛ الخادم لا يرسل الهوية مع البلاغ */
+  patientName?: string
   patientWhatsapp?: string | null
+  /** الخادم يسمح للمستخدم الحالي بكشف بيانات التواصل لهذه الحالة */
+  canRevealContact?: boolean
   type: string
   source?: string | null
   priority: string

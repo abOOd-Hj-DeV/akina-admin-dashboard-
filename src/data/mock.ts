@@ -98,6 +98,8 @@ export const payments: Payment[] = [
 
 export const financeSummary: ApiFinanceSummary = {
   currency: 'USD',
+  period: { from: null, to: null },
+  revenue: { approved_count: 1, approved_amount: '2200.00' },
   payments: {
     pending: { count: 3, amount: '5600.00' },
     approved: { count: 1, amount: '2200.00' },
@@ -109,6 +111,7 @@ export const financeSummary: ApiFinanceSummary = {
     approved: { count: 1, amount: '150.00' },
     rejected: { count: 0, amount: '0.00' },
     paid: { count: 1, amount: '300.00' },
+    total: { count: 3, amount: '570.00' },
   },
   daily: [{ date: '2025-11-17', approved_amount: '2200.00' }],
   monthly: [{ month: '2025-11', approved_amount: '2200.00' }],

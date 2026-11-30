@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { assignRedFlag, decideRedFlag, countOpenRedFlags, listRedFlagAssignees, listRedFlags } from '../services/data'
+import { assignRedFlag, decideRedFlag, countOpenRedFlags, listRedFlagAssignees, listRedFlags, revealRedFlagContact, type RedFlagContact } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Banner, Btn, Card, DataState, PageHeader } from '../components/ui'
 import Icon from '../components/Icon'
@@ -116,7 +116,28 @@ export function RedFlagCard({
   onAssign?: (assignee: string) => Promise<void>
 }) {
   const [activeForm, setActiveForm] = useState<'decision' | 'assign' | null>(null)
-  const whatsapp = flag.patientWhatsapp?.replace(/\D/g, '')
+  // بيانات التواصل تبقى في ذاكرة البطاقة فقط، وتُسقط فور زوال التكليف أو إغلاق الحالة.
+  const [revealed, setRevealed] = useState<RedFlagContact | null>(null)
+  const [revealing, setRevealing] = useState(false)
+  const [revealError, setRevealError] = useState('')
+  const mayReveal = full && flag.status !== 'resolved' && flag.canRevealContact === true
+  // فقدان الصلاحية يمحو ما كُشف؛ عودتها تتطلب طلباً جديداً مسجَّلاً من الخادم.
+  if (!mayReveal && revealed) setRevealed(null)
+  const contact = mayReveal ? revealed : null
+  const whatsapp = contact?.whatsapp?.replace(/\D/g, '')
+  const reveal = async () => {
+    setRevealing(true)
+    setRevealError('')
+    try {
+      setRevealed(await revealRedFlagContact(flag.id))
+    } catch (cause) {
+      setRevealError(cause instanceof ApiError && cause.status === 403
+        ? 'بيانات التواصل متاحة للمكلّف بالحالة النشطة فقط.'
+        : 'تعذّر تحميل بيانات التواصل. حاول مرة أخرى.')
+    } finally {
+      setRevealing(false)
+    }
+  }
   const priority = redFlagPriority(flag.priority)
   const canAct = full && flag.status !== 'resolved'
   const canDecide = canAct && flag.allowedDecisions.length > 0
@@ -127,7 +148,7 @@ export function RedFlagCard({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[16px] font-bold text-[#1f1f21]">{flag.patientName}</h2>
+            <h2 className="text-[16px] font-bold text-[#1f1f21]">{contact?.name ?? 'مريض'}</h2>
             <Badge tone={priority.tone}>الأولوية: {priority.label}</Badge>
             {flag.status === 'resolved' && <Badge tone="green">تم الحل</Badge>}
             {flag.onHold && <Badge tone="red">الحساب معلّق</Badge>}
@@ -152,6 +173,16 @@ export function RedFlagCard({
         </div>
         {canAct && (
           <div className="flex shrink-0 flex-col gap-2">
+            {mayReveal && !contact && (
+              <Btn tone="outline" disabled={revealing} onClick={() => void reveal()}>
+                {revealing ? 'جارٍ التحميل…' : 'إظهار بيانات التواصل (يُسجَّل الاطلاع)'}
+              </Btn>
+            )}
+            {!mayReveal && (
+              <p className="max-w-48 text-[12px] text-[#657381]">بيانات التواصل تظهر للمكلّف بالحالة فقط.</p>
+            )}
+            {revealError && <p role="alert" className="max-w-48 text-[12px] text-[#fd4438]">{revealError}</p>}
+            {contact && !whatsapp && <p className="max-w-48 text-[12px] text-[#657381]">لا يوجد رقم واتساب مسجّل.</p>}
             {whatsapp && (
               <a
                 className="inline-flex items-center justify-center rounded-xl bg-[#1d919e] px-4 py-2.5 text-center text-[14px] font-bold text-white no-underline hover:bg-[#187a85]"

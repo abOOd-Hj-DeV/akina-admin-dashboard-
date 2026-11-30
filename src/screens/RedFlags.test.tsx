@@ -50,7 +50,9 @@ describe('واجهة حالات الخطر', () => {
       <RedFlagCard flag={heldFlag} full onDecision={vi.fn(async () => undefined)} />,
     )
 
-    expect(markup).toContain('مريم الاختبار')
+    expect(markup).not.toContain('مريم الاختبار')
+    expect(markup).not.toContain('963944123456')
+    expect(markup).toContain('بيانات التواصل تظهر للمكلّف بالحالة فقط.')
     expect(markup).toContain('أفكار لإيذاء النفس')
     expect(markup).toContain('الحساب معلّق')
     expect(markup).toContain('طلب إعادة تفعيل')
@@ -58,8 +60,8 @@ describe('واجهة حالات الخطر', () => {
     expect(markup).toContain('د. ليلى')
     expect(markup).toContain('المكلّف: د. سارة')
     expect(markup).toContain('18 نيسان 2026')
-    expect(markup).toContain('تواصل عبر واتساب')
-    expect(markup).toContain('href="https://wa.me/963944123456"')
+    expect(markup).not.toContain('تواصل عبر واتساب')
+    expect(markup).not.toContain('wa.me')
     expect(markup).not.toContain(heldFlag.id)
     expect(markup).not.toContain(heldFlag.patientId)
     expect(markup).toContain('whitespace-pre-wrap')

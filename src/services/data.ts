@@ -9,7 +9,7 @@ import { API_MOCK, api, ApiError } from '../api/client'
 import { adminApi } from '../api/admin'
 import type {
   ApiAdminPatient, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAuditEntry, ApiDocument, ApiEmergencyResources,
-  ApiFaq, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiWithdrawal,
+  ApiClinicalReport, ApiFaq, ApiFinanceSummary, ReportPeriod, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal,
   CreateUserBody, StaffAction, TherapistActionCode, WithdrawalAction, WithdrawalStatus,
 } from '../api/types'
 import type {
@@ -28,12 +28,12 @@ const COMPLIANCE_PCT = { high: 85, medium: 60, low: 35 } as const
 
 const mapPatient = (p: ApiAdminPatient): Patient => ({
   id: p.id,
-  name: p.full_name,
+  name: p.full_name ?? '',
   therapistId: p.therapist?.full_name ?? '—',
   status: p.safety_flag ? 'في خطر' : p.is_active ? 'نشط' : 'مجمّد',
   subscription: '—',
   progress: p.upcoming_sessions_count,
-  compliance: COMPLIANCE_PCT[p.compliance_level],
+  compliance: p.compliance_level ? COMPLIANCE_PCT[p.compliance_level] : 0,
   lastActivity: p.last_login ?? '—',
   needsReport: p.compliance_level === 'low',
 })
@@ -54,8 +54,7 @@ const mapPayment = (p: ApiPayment): Payment => ({
 export const mapFlag = (f: ApiRedFlag): RedFlag => ({
   id: f.id,
   patientId: f.patient_id,
-  patientName: f.patient_name || 'مريض',
-  patientWhatsapp: f.patient_whatsapp ?? null,
+  canRevealContact: f.can_reveal_contact === true,
   type: f.type,
   source: f.source,
   priority: f.priority,
@@ -192,8 +191,71 @@ const fetchTicketPages = async (): Promise<ApiSupportTicket[]> => {
   return records
 }
 
-export const listPatients = (f?: Parameters<typeof adminApi.patients>[0]) =>
-  API_MOCK ? wait(mock.patients) : fetchPages(page => adminApi.patients({ ...f, page })).then(rows => rows.map(mapPatient))
+export interface PageResult<T> { rows: T[]; page: number; lastPage: number; total: number }
+
+/** صفحة واحدة من الخادم؛ يُرفض الرد إن لم يطابق الصفحة المطلوبة حتى لا تُعرض صفحة مكان أخرى. */
+const onePage = <T,>(response: { data: T[]; pagination?: { current_page: number; last_page: number; total: number } }, page: number): PageResult<T> => {
+  const pagination = response.pagination
+  if (!Array.isArray(response.data) || !pagination || pagination.current_page !== page
+    || !Number.isInteger(pagination.last_page) || pagination.last_page < 1
+    || !Number.isInteger(pagination.total) || pagination.total < 0) {
+    throw new Error('تعذّر تحميل البيانات بسبب ترقيم صفحات غير صالح.')
+  }
+  return { rows: response.data, page, lastPage: pagination.last_page, total: pagination.total }
+}
+
+export type PatientStatusFilter = '' | 'risk' | 'active' | 'inactive'
+export type ComplianceFilter = '' | 'high' | 'medium' | 'low'
+export interface PatientQuery { search: string; status: PatientStatusFilter; compliance: ComplianceFilter; unassigned: boolean; page: number }
+export const PATIENTS_PER_PAGE = 15
+
+const patientFilters = ({ search, status, compliance, unassigned }: Omit<PatientQuery, 'page'>) => ({
+  search: search.trim() || undefined,
+  safety_flag: status === 'risk' ? true : undefined,
+  is_active: status === 'active' ? true : status === 'inactive' ? false : undefined,
+  compliance_level: compliance || undefined,
+  unassigned: unassigned || undefined,
+})
+
+const mockPatientRows = ({ search, status, compliance, unassigned }: Omit<PatientQuery, 'page'>) => {
+  const term = search.trim().toLowerCase()
+  const level = (value: number) => (value >= 70 ? 'high' : value >= 50 ? 'medium' : 'low')
+  return mock.patients.filter(p =>
+    (!term || p.name.toLowerCase().includes(term))
+    && (!status || (status === 'risk' ? p.status === 'في خطر' : status === 'inactive' ? p.status === 'مجمّد' : p.status !== 'مجمّد'))
+    && (!compliance || level(p.compliance) === compliance)
+    && (!unassigned || !p.therapistId))
+}
+
+/** صفحة مرضى واحدة بمعاملات الخادم الفعلية (search والفلاتر والصفحة). */
+export async function listPatientsPage(query: PatientQuery): Promise<PageResult<Patient>> {
+  if (API_MOCK) {
+    const rows = mockPatientRows(query)
+    return wait({
+      rows: rows.slice((query.page - 1) * PATIENTS_PER_PAGE, query.page * PATIENTS_PER_PAGE),
+      page: query.page,
+      lastPage: Math.max(1, Math.ceil(rows.length / PATIENTS_PER_PAGE)),
+      total: rows.length,
+    })
+  }
+  const page = onePage(await adminApi.patients({ ...patientFilters(query), page: query.page, per_page: PATIENTS_PER_PAGE }), query.page)
+  return { ...page, rows: page.rows.map(mapPatient) }
+}
+
+/** أعداد المؤشرات من إجمالي الخادم، لا من الصفحة المعروضة. */
+export async function patientCounts(clinical = true): Promise<{ lowCompliance: number; atRisk: number }> {
+  if (API_MOCK) {
+    return wait({
+      lowCompliance: mock.patients.filter(p => p.compliance < 50).length,
+      atRisk: mock.patients.filter(p => p.status === 'في خطر').length,
+    })
+  }
+  const total = async (filters: Parameters<typeof adminApi.patients>[0]) =>
+    onePage(await adminApi.patients({ ...filters, page: 1, per_page: 1 }), 1).total
+  // الخادم يرفض تصفية الالتزام لمن لا يقرأ المقاييس السريرية
+  const [lowCompliance, atRisk] = await Promise.all([clinical ? total({ compliance_level: 'low' }) : 0, total({ safety_flag: true })])
+  return { lowCompliance, atRisk }
+}
 
 export async function listTherapists(f: Parameters<typeof adminApi.therapists>[0], mockRole?: Role | null) {
   if (!API_MOCK) return adminApi.therapists(f)
@@ -267,11 +329,22 @@ export const listWithdrawals = (status: WithdrawalStatus): Promise<Withdrawal[]>
 export const reviewWithdrawal = (id: string, action: WithdrawalAction, note?: string) =>
   API_MOCK ? wait(undefined) : adminApi.reviewWithdrawal(id, action, note)
 
-export const getFinanceSummary = () =>
-  API_MOCK ? wait(mock.financeSummary) : adminApi.financeSummary().then(response => response.data)
+// الشريك المالي لا يستلم إلا مجاميع الإيراد حتى في العرض التجريبي
+const revenueOnly = ({ currency, period, revenue, daily, monthly }: ApiFinanceSummary): ApiFinanceSummary =>
+  ({ currency, period, revenue, daily, monthly })
+
+export const getFinanceSummary = (period: ReportPeriod = {}, operational = true) =>
+  API_MOCK ? wait(operational ? mock.financeSummary : revenueOnly(mock.financeSummary))
+    : adminApi.financeSummary(period).then(response => response.data)
+
+export const getClinicalReport = (period: ReportPeriod = {}): Promise<ApiClinicalReport | null> =>
+  API_MOCK ? wait(null) : adminApi.clinicalReport(period).then(response => response.data)
 
 export const listRedFlags = (status?: 'open' | 'resolved') =>
-  API_MOCK ? wait(mock.redFlags.filter(flag => !status || (status === 'open' ? flag.status !== 'resolved' : flag.status === 'resolved')))
+  API_MOCK ? wait(mock.redFlags
+    .filter(flag => !status || (status === 'open' ? flag.status !== 'resolved' : flag.status === 'resolved'))
+    // العرض التجريبي بلا مستخدم حقيقي: كل حالة نشطة مسندة تُعامل كأنها مسندة للمشاهد
+    .map(flag => ({ ...flag, canRevealContact: flag.status !== 'resolved' && !!flag.assignedTo })))
     : fetchPages(page => adminApi.redFlags({ page, status })).then(rows => rows.map(mapFlag))
 
 export const countOpenRedFlags = () =>
@@ -282,6 +355,19 @@ const demoRedFlagAssignees = [
   { id: 'staff-1', name: 'د. سارة أحمد' },
   { id: 'U-02', name: 'د. سالم المشرف' },
 ]
+
+export interface RedFlagContact { name: string | null; whatsapp: string | null }
+
+/** كشف اسم المريض وواتسابه لحالة نشطة بعينها؛ الخادم يتحقق من التكليف ويسجّل الاطلاع. */
+export async function revealRedFlagContact(id: string): Promise<RedFlagContact> {
+  if (!API_MOCK) {
+    const { data } = await adminApi.redFlagContact(id)
+    return { name: data.patient_name, whatsapp: data.patient_whatsapp }
+  }
+  const flag = mock.redFlags.find(item => item.id === id && item.status !== 'resolved')
+  if (!flag) throw new ApiError(403, 'غير مصرح.')
+  return wait({ name: flag.patientName ?? null, whatsapp: flag.patientWhatsapp ?? null })
+}
 
 export const listRedFlagAssignees = () =>
   API_MOCK ? wait(demoRedFlagAssignees) : adminApi.redFlagAssignees().then(response => response.data)
@@ -315,19 +401,65 @@ const mapProgram = (p: ApiProgram): Program => ({
   status: 'منشور',
 })
 
+/** مكتبة البرامج بوحداتها كما يحفظها الخادم — مصدر المعاينة والتحرير */
+export const listProgramLibrary = (): Promise<ApiProgram[]> =>
+  API_MOCK
+    ? wait(mock.programs.map(p => ({ id: p.id, name: p.title, is_core: p.kind === 'أساسي', modules_count: p.modules, modules: [] })))
+    : fetchPages(page => adminApi.programs({ page }))
+
 export const listPrograms = () =>
   API_MOCK ? wait(mock.programs) : fetchPages(page => adminApi.programs({ page })).then(rows => rows.map(mapProgram))
 
 export const getOverview = (): Promise<ApiOverview | null> =>
   API_MOCK ? wait(null) : adminApi.overview().then(r => r.data)
 
-export const listAudit = () =>
-  API_MOCK ? wait(mock.auditLog) : fetchPages(page => adminApi.audit({ page })).then(rows => rows.map(mapAudit))
+export interface AuditQuery { action: string; from: string; to: string; page: number; snapshot?: string }
+export interface AuditPage extends PageResult<AuditEntry & { id: string }> { actions: string[]; snapshot?: string }
+export const AUDIT_PER_PAGE = 25
+
+/** حدّا اليوم بتوقيت المنصة (دمشق، UTC+3 ثابت) — نفس التوقيت الذي تُعرض به السجلات. */
+const dayBound = (date: string, end: boolean) => {
+  if (!date) return undefined
+  const at = new Date(`${date}T${end ? '23:59:59' : '00:00:00'}+03:00`)
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString()
+}
+
+/** صفحة واحدة من سجل التدقيق. الصفحات التالية تُطلب بحدّ لقطة الصفحة الأولى فلا تتحرك الصفوف. */
+export async function listAuditPage(query: AuditQuery): Promise<AuditPage> {
+  if (API_MOCK) {
+    const rows = mock.auditLog
+      .filter(e => (!query.action || e.action === query.action)
+        && (!query.from || e.time.slice(0, 10) >= query.from) && (!query.to || e.time.slice(0, 10) <= query.to))
+      .map((e, index) => ({ ...e, id: `mock-${index}` }))
+    return wait({
+      rows: rows.slice((query.page - 1) * AUDIT_PER_PAGE, query.page * AUDIT_PER_PAGE),
+      page: query.page,
+      lastPage: Math.max(1, Math.ceil(rows.length / AUDIT_PER_PAGE)),
+      total: rows.length,
+      actions: [...new Set(mock.auditLog.map(e => e.action))],
+    })
+  }
+  const response = await adminApi.audit({
+    action: query.action || undefined,
+    from: dayBound(query.from, false),
+    to: dayBound(query.to, true),
+    snapshot: query.snapshot,
+    page: query.page,
+    per_page: AUDIT_PER_PAGE,
+  })
+  const page = onePage(response, query.page)
+  return {
+    ...page,
+    rows: page.rows.map(row => ({ ...mapAudit(row), id: row.id })),
+    actions: Array.isArray(response.actions) ? response.actions : [],
+    snapshot: typeof response.snapshot === 'string' ? response.snapshot : undefined,
+  }
+}
 
 export const listFaqs = (): Promise<ApiFaq[]> =>
   API_MOCK ? wait([
-    { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.' },
-    { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.' },
+    { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.', is_published: true },
+    { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.', is_published: false },
   ]) : fetchPages(page => adminApi.faqs({ page }))
 
 export const getPatient = (id?: string | null): Promise<(Patient & { therapistName?: string | null }) | null> => {
@@ -337,10 +469,17 @@ export const getPatient = (id?: string | null): Promise<(Patient & { therapistNa
     if (!patient) return wait(null)
     return wait({ ...patient, therapistName: mock.therapists.find(therapist => therapist.id === patient.therapistId)?.full_name })
   }
-  return adminApi.patient(id).then(({ data }) => ({
-    ...mapPatient(data),
-    therapistName: data.therapist === null ? null : data.therapist?.full_name?.trim() || undefined,
-  }))
+  return adminApi.patient(id).then(({ data }) => {
+    // لا يُعرض ملف غير المطلوب: معرّف الرد يجب أن يطابق المعرّف المطلوب.
+    if (data?.id !== id) throw new Error('تعذّر تحميل ملف المريض: الرد لا يطابق المعرّف المطلوب.')
+    return {
+      ...mapPatient(data),
+      therapistName: data.therapist === null ? null : data.therapist?.full_name?.trim() || undefined,
+    }
+  }, (cause: unknown) => {
+    if (cause instanceof ApiError && cause.status === 404) return null
+    throw cause
+  })
 }
 
 export interface FeedItem { text: string; by: string; at: string; dot: string }
@@ -466,6 +605,20 @@ export async function downloadDocument(doc: DocRequest) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const mockTicketDetail = (id: string): ApiSupportTicket => ({
+  id, user_id: 'P-1', type: 'technical', subject: mock.tickets.find(t => t.id === id)?.title ?? '', description: '',
+  has_attachment: false, status: 'open', assigned_to: null, created_at: '', updated_at: '', replies: [],
+})
+
+export const getTicket = (id: string): Promise<ApiSupportTicket> =>
+  API_MOCK ? wait(mockTicketDetail(id)) : adminApi.ticket(id).then(response => response.data)
+
+export const assignTicket = (id: string, userId: string) =>
+  API_MOCK ? wait(undefined) : adminApi.assignTicket(id, userId).then(() => undefined)
+
+export const replyTicket = (id: string, body: string) =>
+  API_MOCK ? wait(undefined) : adminApi.replyTicket(id, body).then(() => undefined)
+
 export const setTicketStatus = (id: string, status: string) =>
   API_MOCK ? wait(undefined) : adminApi.setTicketStatus(id, status)
 
@@ -477,3 +630,9 @@ export const decideRedFlag = (
   API_MOCK
     ? wait(mock.applyRedFlagDecision(id, decision, note))
     : adminApi.decideRedFlag(id, { decision, note }).then(response => response.data)
+
+export const listTherapistSwitches = (status: ApiTherapistSwitch['status']): Promise<ApiTherapistSwitch[]> =>
+  API_MOCK ? wait([]) : fetchPages(page => adminApi.therapistSwitches({ status, page }))
+
+export const reviewTherapistSwitch = (id: string, action: 'approve' | 'reject') =>
+  API_MOCK ? wait(undefined) : adminApi.reviewSwitch(id, action).then(() => undefined)

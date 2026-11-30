@@ -26,27 +26,55 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs())
 
 describe('paginated dashboard data', () => {
-  it('fetches every page for full-list counts', async () => {
-    api.patients
-      .mockResolvedValueOnce({ data: [patient('one')], pagination: { current_page: 1, last_page: 2, total: 2 } })
-      .mockResolvedValueOnce({ data: [patient('two')], pagination: { current_page: 2, last_page: 2, total: 2 } })
-    const { listPatients } = await import('./data')
+  it('requests exactly one patient page with the server search, filter and page parameters', async () => {
+    api.patients.mockResolvedValueOnce({ data: [patient('two')], pagination: { current_page: 2, last_page: 3, total: 31 } })
+    const { listPatientsPage } = await import('./data')
 
-    const rows = await listPatients()
+    const result = await listPatientsPage({ search: ' أ ', status: 'risk', compliance: 'low', unassigned: true, page: 2 })
 
-    expect(rows.map((row) => row.id)).toEqual(['one', 'two'])
-    expect(api.patients.mock.calls.map(([filters]) => filters.page)).toEqual([1, 2])
+    expect(result).toMatchObject({ page: 2, lastPage: 3, total: 31 })
+    expect(result.rows.map((row) => row.id)).toEqual(['two'])
+    expect(api.patients).toHaveBeenCalledTimes(1)
+    expect(api.patients).toHaveBeenCalledWith({
+      search: 'أ', safety_flag: true, is_active: undefined, compliance_level: 'low', unassigned: true, page: 2, per_page: 15,
+    })
   })
 
-  it('rejects malformed pagination instead of silently returning a partial list', async () => {
-    api.patients.mockResolvedValue({
-      data: [patient('one')],
-      pagination: { current_page: 1, last_page: 1001, total: 1001 },
-    })
-    const { listPatients } = await import('./data')
+  it('maps the account-status filter to is_active and sends no filter when none is set', async () => {
+    api.patients.mockResolvedValue({ data: [], pagination: { current_page: 1, last_page: 1, total: 0 } })
+    const { listPatientsPage } = await import('./data')
 
-    await expect(listPatients()).rejects.toThrow('ترقيم صفحات غير صالح')
+    await listPatientsPage({ search: '', status: 'inactive', compliance: '', unassigned: false, page: 1 })
+    await listPatientsPage({ search: '', status: '', compliance: '', unassigned: false, page: 1 })
+
+    expect(api.patients.mock.calls[0][0]).toMatchObject({ is_active: false, safety_flag: undefined })
+    expect(Object.entries(api.patients.mock.calls[1][0]).filter(([, value]) => value !== undefined))
+      .toEqual([['page', 1], ['per_page', 15]])
+  })
+
+  it.each([
+    [{ current_page: 1, last_page: 3, total: 31 }],
+    [{ current_page: 2, last_page: 0, total: 0 }],
+    [undefined],
+  ])('rejects a patient page whose pagination does not answer the requested page (%j)', async (pagination) => {
+    api.patients.mockResolvedValue({ data: [patient('one')], pagination })
+    const { listPatientsPage } = await import('./data')
+
+    await expect(listPatientsPage({ search: '', status: '', compliance: '', unassigned: false, page: 2 }))
+      .rejects.toThrow('ترقيم صفحات غير صالح')
     expect(api.patients).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the chip counts from server totals, not from a loaded page', async () => {
+    api.patients.mockImplementation(async (f: { compliance_level?: string }) => ({
+      data: [patient('x')], pagination: { current_page: 1, last_page: f.compliance_level ? 40 : 7, total: f.compliance_level ? 40 : 7 },
+    }))
+    const { patientCounts } = await import('./data')
+
+    expect(await patientCounts()).toEqual({ lowCompliance: 40, atRisk: 7 })
+    expect(api.patients.mock.calls.map(([f]) => f)).toEqual([
+      { compliance_level: 'low', page: 1, per_page: 1 }, { safety_flag: true, page: 1, per_page: 1 },
+    ])
   })
 
   it('fetches every support-ticket paginator page', async () => {
@@ -67,37 +95,57 @@ describe('paginated dashboard data', () => {
     expect(api.tickets.mock.calls.map(([filters]) => filters.page)).toEqual([1, 2])
   })
 
-  it('limits the activity feed to the first audit page while Audit still fetches all pages', async () => {
-    const entry = (id: string) => ({
-      id,
-      action: `Action ${id}`,
-      timestamp: '2026-04-01T10:00:00Z',
-      actor: { id: 'actor', name: 'Staff', role: 'admin' },
-      entity_id: id,
-      details: {},
-    })
+  const entry = (id: string) => ({
+    id,
+    action: `Action ${id}`,
+    timestamp: '2026-04-01T10:00:00Z',
+    actor: { id: 'actor', name: 'Staff', role: 'admin' },
+    entity_id: id,
+    details: {},
+  })
+
+  it('limits the activity feed to the first audit page', async () => {
     api.audit.mockResolvedValueOnce({
       data: Array.from({ length: 10 }, (_, index) => entry(String(index))),
       pagination: { current_page: 1, last_page: 3, total: 30 },
     })
-    const { activityFeed, listAudit } = await import('./data')
+    const { activityFeed } = await import('./data')
 
     expect(await activityFeed()).toHaveLength(8)
     expect(api.audit).toHaveBeenCalledTimes(1)
     expect(api.audit).toHaveBeenCalledWith({ page: 1 })
+  })
 
-    api.audit.mockReset()
-    api.audit
-      .mockResolvedValueOnce({
-        data: [entry('one')],
-        pagination: { current_page: 1, last_page: 2, total: 2 },
-      })
-      .mockResolvedValueOnce({
-        data: [entry('two')],
-        pagination: { current_page: 2, last_page: 2, total: 2 },
-      })
+  it('loads one audit page with action and period filters and never walks the whole log', async () => {
+    api.audit.mockResolvedValueOnce({
+      data: [entry('one')], actions: ['patient.record_viewed'], snapshot: 'snap-1',
+      pagination: { current_page: 1, last_page: 9, total: 210 },
+    })
+    const { listAuditPage } = await import('./data')
 
-    expect((await listAudit()).map((row) => row.action)).toEqual(['Action one', 'Action two'])
-    expect(api.audit.mock.calls.map(([filters]) => filters.page)).toEqual([1, 2])
+    const result = await listAuditPage({ action: 'patient.record_viewed', from: '2026-03-10', to: '2026-03-11', page: 1 })
+
+    expect(result).toMatchObject({ page: 1, lastPage: 9, total: 210, snapshot: 'snap-1', actions: ['patient.record_viewed'] })
+    expect(result.rows.map((row) => [row.id, row.action])).toEqual([['one', 'Action one']])
+    expect(api.audit).toHaveBeenCalledTimes(1)
+    expect(api.audit).toHaveBeenCalledWith({
+      action: 'patient.record_viewed',
+      from: '2026-03-09T21:00:00.000Z',
+      to: '2026-03-11T20:59:59.000Z',
+      snapshot: undefined,
+      page: 1,
+      per_page: 25,
+    })
+  })
+
+  it('sends the first page snapshot with later audit pages and rejects a mismatched page', async () => {
+    api.audit.mockResolvedValueOnce({ data: [entry('two')], snapshot: 'snap-1', pagination: { current_page: 2, last_page: 9, total: 210 } })
+    const { listAuditPage } = await import('./data')
+
+    await listAuditPage({ action: '', from: '', to: '', page: 2, snapshot: 'snap-1' })
+    expect(api.audit).toHaveBeenCalledWith({ action: undefined, from: undefined, to: undefined, snapshot: 'snap-1', page: 2, per_page: 25 })
+
+    api.audit.mockResolvedValueOnce({ data: [entry('one')], pagination: { current_page: 1, last_page: 9, total: 210 } })
+    await expect(listAuditPage({ action: '', from: '', to: '', page: 3, snapshot: 'snap-1' })).rejects.toThrow('ترقيم صفحات غير صالح')
   })
 })

@@ -71,8 +71,10 @@ describe('Dashboard data states', () => {
     auth.role = 'finance_partner'
     services.getFinanceSummary.mockResolvedValue({
       currency: 'EUR',
-      payments: { pending: { count: 3, amount: '72.50' }, approved: { count: 7, amount: '280.00' } },
-      withdrawals: { pending: { count: 2, amount: '30.00' } },
+      period: { from: null, to: null },
+      revenue: { approved_count: 7, approved_amount: '280.00' },
+      daily: [],
+      monthly: [{ month: '2026-01', approved_amount: '80.00' }],
     })
     const { default: Dashboard } = await import('./Dashboard')
     const view = mount()
@@ -86,9 +88,11 @@ describe('Dashboard data states', () => {
     expect(view.container.querySelector('a[href="/reports"]')).not.toBeNull()
     expect(services.getFinanceSummary).toHaveBeenCalledTimes(1)
     const summary = view.container.querySelector('[aria-label="الملخص المالي"]')
-    expect(summary?.textContent).toContain('حوالات قيد المراجعة72.50 EURعدد الحوالات: 3')
-    expect(summary?.textContent).toContain('حوالات معتمدة280.00 EURعدد الحوالات: 7')
-    expect(summary?.textContent).toContain('طلبات سحب قيد المراجعة30.00 EURعدد الطلبات: 2')
+    expect(services.getFinanceSummary).toHaveBeenCalledWith({}, false)
+    expect(summary?.textContent).toContain('إجمالي الإيرادات المعتمدة280.00 EURعدد الحوالات المعتمدة: 7')
+    expect(summary?.textContent).toContain('إيرادات آخر شهر مسجّل80.00 EUR2026-01')
+    expect(summary?.textContent).not.toContain('قيد المراجعة')
+    expect(summary?.textContent).not.toContain('سحب')
     await view.unmount()
   })
 
@@ -102,11 +106,11 @@ describe('Dashboard data states', () => {
       await view.render(<MemoryRouter><Dashboard /></MemoryRouter>)
       const summary = view.container.querySelector('[aria-label="الملخص المالي"]')
       expect(summary).not.toBeNull()
-      expect(summary?.textContent).toContain('حوالات قيد المراجعة…')
-      expect(summary?.textContent).not.toContain('عدد الحوالات: 0')
+      expect(summary?.textContent).toContain('إجمالي الإيرادات المعتمدة…')
+      expect(summary?.textContent).not.toContain('عدد الحوالات المعتمدة: 0')
       await act(async () => { request.reject(new Error('summary unavailable')); await request.promise.catch(() => undefined) })
-      expect(summary?.textContent).toContain('حوالات قيد المراجعة—')
-      expect(summary?.textContent).not.toContain('عدد الحوالات: 0')
+      expect(summary?.textContent).toContain('إجمالي الإيرادات المعتمدة—')
+      expect(summary?.textContent).not.toContain('عدد الحوالات المعتمدة: 0')
       expect(summary?.querySelector('[title="تعذّر التحميل"]')).not.toBeNull()
     } finally {
       await view.unmount()
