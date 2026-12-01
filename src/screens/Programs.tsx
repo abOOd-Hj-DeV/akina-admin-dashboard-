@@ -228,7 +228,7 @@ export default function Programs() {
         })}
       </div>
       {confirmArchive && (
-        <div role="dialog" aria-modal="true" aria-label="تأكيد أرشفة البرنامج" className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+        <div role="dialog" aria-modal="true" aria-label="تأكيد أرشفة البرنامج" ref={node => { const btns = node?.querySelectorAll<HTMLElement>('button'); btns?.[btns.length - 1]?.focus() }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
           <Card className="max-w-lg space-y-4">
             <h2 className="text-[18px] font-bold">تأكيد أرشفة «{confirmArchive.name}»</h2>
             <p className="text-[14px] leading-7 text-[#657381]">هذه ليست عملية حذف. سيختفي البرنامج من القوائم والاختيارات الجديدة وفق قواعد الخادم، وسيبقى تقدم المرضى الحاليين مقروءاً. يمكن استعادته بمعرّفه أثناء هذه الجلسة.</p>
