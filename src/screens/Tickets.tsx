@@ -99,7 +99,11 @@ export default function Tickets() {
     setClosed((c) => ({ ...c, [id]: true }))
     try {
       await setTicketStatus(id, 'closed')
+      // The flag is only optimistic: once the server state is reloaded it is
+      // the source of truth, so reopening from the detail view can never be
+      // masked by a stale override.
       await reload()
+      setClosed((c) => ({ ...c, [id]: false }))
     } catch (e: unknown) {
       setClosed((c) => ({ ...c, [id]: false }))
       setErr(e instanceof Error && e.message ? e.message : 'تعذّر إغلاق التذكرة.')
