@@ -32,7 +32,7 @@ export const MATRIX: Matrix = {
   super_admin: {
     dashboard: m('full'), patients: m('full'), 'patient-profile': m('full'),
     therapists: m('full'), clinical: m('read'), payments: m('full'), withdrawals: m('full'),
-    programs: m('full'), 'doc-requests': m('full'), 'red-flags': m('full'),
+    programs: m('full'), packages: m('full'), 'doc-requests': m('full'), 'red-flags': m('full'),
     reports: m('full'), audit: m('full'), settings: m('full'), tickets: m('full'),
     faqs: m('full'), users: m('full'), 'therapist-switches': m('full'),
   },
@@ -40,7 +40,7 @@ export const MATRIX: Matrix = {
     dashboard: m('limited', 'ops'),
     patients: m('limited', 'no-clinical'), 'patient-profile': m('limited', 'no-clinical'),
     therapists: m('read'),
-    payments: m('full'), withdrawals: m('full'), programs: m('read'), 'doc-requests': m('full'),
+    payments: m('full'), withdrawals: m('full'), programs: m('read'), packages: m('full'), 'doc-requests': m('full'),
     'red-flags': m('limited', 'alert'), reports: m('limited', 'ops'),
     audit: m('read'), tickets: m('read'), faqs: m('full'), users: m('full'),
     'therapist-switches': m('full'),
@@ -50,7 +50,7 @@ export const MATRIX: Matrix = {
     patients: m('limited', 'no-identity'), 'patient-profile': m('limited', 'no-identity'),
     // لا هوية في قائمة حالات الخطر ولا في الملف. الاسم والواتساب يُكشفان من الخادم
     // للمكلّف بحالة نشطة بعينها فقط، وكل اطلاع يُسجَّل في التدقيق.
-    clinical: m('full'), programs: m('full'), 'red-flags': m('full'),
+    clinical: m('full'), programs: m('full'), packages: m('full'), 'red-flags': m('full'),
     reports: m('limited', 'clinical'), tickets: m('read'), users: m('full'),
     therapists: m('full'), 'therapist-switches': m('limited', 'no-identity'),
   },
@@ -99,6 +99,7 @@ export const NAV: { screen: Screen; label: string; icon: string }[] = [
   { screen: 'red-flags', label: 'حالات الخطر', icon: 'flag' },
   { screen: 'therapist-switches', label: 'طلبات تحويل المعالج', icon: 'users' },
   { screen: 'programs', label: 'مكتبة البرامج', icon: 'book' },
+  { screen: 'packages', label: 'باقات الاشتراك', icon: 'card' },
   { screen: 'doc-requests', label: 'طلبات الملفات', icon: 'file' },
   { screen: 'reports', label: 'التقارير', icon: 'chart' },
   { screen: 'tickets', label: 'الدعم الفني', icon: 'ticket' },

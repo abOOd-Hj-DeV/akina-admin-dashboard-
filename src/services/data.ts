@@ -9,7 +9,7 @@ import { API_MOCK, api, ApiError } from '../api/client'
 import { adminApi } from '../api/admin'
 import type {
   ApiAdminPatient, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAuditEntry, ApiDocument, ApiEmergencyResources,
-  ApiClinicalReport, ApiFaq, ApiFinanceSummary, ReportPeriod, ApiOverview, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal,
+  ApiClinicalReport, ApiFaq, ApiFinanceSummary, ReportPeriod, ApiOverview, ApiPackage, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal,
   CreateUserBody, StaffAction, TherapistActionCode, WithdrawalAction, WithdrawalStatus,
 } from '../api/types'
 import type {
@@ -409,6 +409,15 @@ export const listProgramLibrary = (): Promise<ApiProgram[]> =>
 
 export const listPrograms = () =>
   API_MOCK ? wait(mock.programs) : fetchPages(page => adminApi.programs({ page })).then(rows => rows.map(mapProgram))
+
+const demoPackages: ApiPackage[] = [
+  { id: 'demo-package-1', code: 'demo_starter', name: 'باقة تجريبية قصيرة', description: 'عرض تجريبي محلي فقط', price: '100.00', number_of_sessions: 4, duration_days: 30, daily_sessions_quota: 1, is_published: true, published_at: '2026-01-01T00:00:00Z' },
+  { id: 'demo-package-2', code: 'demo_draft', name: 'مسودة باقة تجريبية', description: null, price: '180.00', number_of_sessions: 8, duration_days: 60, daily_sessions_quota: 1, is_published: false, published_at: null },
+]
+
+/** كتالوج الباقات الإداري كما يحفظه الخادم؛ الحالة تنبع من is_published فقط. */
+export const listPackageLibrary = (): Promise<ApiPackage[]> =>
+  API_MOCK ? wait(demoPackages.map(p => ({ ...p }))) : fetchPages(page => adminApi.packages({ page }))
 
 export const getOverview = (): Promise<ApiOverview | null> =>
   API_MOCK ? wait(null) : adminApi.overview().then(r => r.data)

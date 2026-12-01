@@ -4,8 +4,8 @@ import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
   ApiAuditEntry, ApiClinicalReport, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment, ReportPeriod,
-  ApiEmergencyResources, ApiProgram, ApiProgramModule, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
-  TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
+  ApiEmergencyResources, ApiPackage, ApiProgram, ApiProgramModule, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
+  PackageWriteBody, TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
 
 const qs = (params: Record<string, string | number | boolean | undefined>) => {
@@ -89,7 +89,16 @@ export const adminApi = {
     api.post<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules`, body, true),
   updateProgramModule: (programId: string, moduleId: string, body: Partial<{ title: string; description: string; body: string }>) =>
     api.put<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules/${moduleId}`, body),
-  packages: () => api.get<Page<unknown>>('/api/v1/admin/packages'),
+  // باقات الاشتراك — admin/super_admin/clinical_supervisor حسب عقد الخادم
+  packages: (f: { page?: number; per_page?: number } = {}) => api.get<Page<ApiPackage>>(`/api/v1/admin/packages${qs(f)}`),
+  createPackage: (body: Required<PackageWriteBody>) =>
+    api.post<{ message: string; package: ApiPackage }>('/api/v1/admin/packages', body, true),
+  updatePackage: (id: string, body: Partial<Omit<PackageWriteBody, 'code'>>) =>
+    api.put<{ message: string; package: ApiPackage }>(`/api/v1/admin/packages/${id}`, body),
+  publishPackage: (id: string) =>
+    api.post<{ message: string; package: ApiPackage }>(`/api/v1/admin/packages/${id}/publish`, {}),
+  unpublishPackage: (id: string) =>
+    api.post<{ message: string; package: ApiPackage }>(`/api/v1/admin/packages/${id}/unpublish`, {}),
 
   // طلبات الملفات — admin, super_admin فقط
   documents: (page?: number) => api.get<Page<ApiDocument>>(`/api/v1/admin/documents${qs({ page })}`),

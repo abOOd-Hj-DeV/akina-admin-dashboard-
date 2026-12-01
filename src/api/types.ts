@@ -348,6 +348,31 @@ export interface ApiProgram {
   updated_at?: string
 }
 
+/** PackageService::toArray(admin=true) — كتالوج الباقات الإداري */
+export interface ApiPackage {
+  id: string
+  code: string
+  name: string
+  description: string | null
+  price: string | number
+  number_of_sessions: number
+  duration_days: number
+  daily_sessions_quota: number
+  is_published: boolean
+  published_at: string | null
+  created_at?: string | null
+}
+
+export type PackageWriteBody = {
+  code?: string
+  name: string
+  description?: string | null
+  price: number
+  number_of_sessions: number
+  duration_days: number
+  daily_sessions_quota: number
+}
+
 export type StaffAction = 'deactivate' | 'reactivate' | 'resend_invite' | 'cancel_invite'
 
 export interface ApiAdminUser {
