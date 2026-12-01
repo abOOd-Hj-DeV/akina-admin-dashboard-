@@ -230,7 +230,11 @@ const mockPatientRows = ({ search, status, compliance, unassigned }: Omit<Patien
 /** صفحة مرضى واحدة بمعاملات الخادم الفعلية (search والفلاتر والصفحة). */
 export async function listPatientsPage(query: PatientQuery): Promise<PageResult<Patient>> {
   if (API_MOCK) {
-    const rows = mockPatientRows(query)
+    const rows = mockPatientRows(query).map(p => ({
+      ...p,
+      complianceScore: p.compliance ?? null,
+      complianceLevel: p.compliance == null ? null : (p.compliance >= 70 ? 'high' : p.compliance >= 50 ? 'medium' : 'low') as Patient['complianceLevel'],
+    }))
     return wait({
       rows: rows.slice((query.page - 1) * PATIENTS_PER_PAGE, query.page * PATIENTS_PER_PAGE),
       page: query.page,
@@ -329,12 +333,15 @@ export const downloadBlob = (blob: Blob, filename: string) => {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+const demoCsv = (name: string) =>
+  new Blob([`\uFEFFملاحظة,هذا تصدير تجريبي في وضع العرض (demo) ولا يحتوي بيانات فعلية\n`], { type: 'text/csv;charset=utf-8' })
+
 export const exportFinanceCsv = async (period: ReportPeriod) =>
-  downloadBlob(await adminApi.exportFinanceCsv(period), `finance-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
+  downloadBlob(API_MOCK ? demoCsv('finance') : await adminApi.exportFinanceCsv(period), `finance-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
 export const exportClinicalCsv = async (period: ReportPeriod) =>
-  downloadBlob(await adminApi.exportClinicalCsv(period), `clinical-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
+  downloadBlob(API_MOCK ? demoCsv('clinical') : await adminApi.exportClinicalCsv(period), `clinical-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
 export const exportAuditCsv = async (filters: { action?: string; from?: string; to?: string }) =>
-  downloadBlob(await adminApi.exportAuditCsv(filters), `audit-log-${filters.from ?? 'all'}-${filters.to ?? 'all'}.csv`)
+  downloadBlob(API_MOCK ? demoCsv('audit') : await adminApi.exportAuditCsv(filters), `audit-log-${filters.from ?? 'all'}-${filters.to ?? 'all'}.csv`)
 
 export const getPaymentProof = (path: string) => api.getBlob(`/api/v1/files/download/${path}`)
 
