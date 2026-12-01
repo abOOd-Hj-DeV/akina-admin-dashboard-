@@ -360,15 +360,15 @@ export const downloadBlob = (blob: Blob, filename: string) => {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-const demoCsv = (name: string) =>
+const demoCsv = () =>
   new Blob([`\uFEFFملاحظة,هذا تصدير تجريبي في وضع العرض (demo) ولا يحتوي بيانات فعلية\n`], { type: 'text/csv;charset=utf-8' })
 
 export const exportFinanceCsv = async (period: ReportPeriod) =>
-  downloadBlob(API_MOCK ? demoCsv('finance') : await adminApi.exportFinanceCsv(period), `finance-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
+  downloadBlob(API_MOCK ? demoCsv() : await adminApi.exportFinanceCsv(period), `finance-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
 export const exportClinicalCsv = async (period: ReportPeriod) =>
-  downloadBlob(API_MOCK ? demoCsv('clinical') : await adminApi.exportClinicalCsv(period), `clinical-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
+  downloadBlob(API_MOCK ? demoCsv() : await adminApi.exportClinicalCsv(period), `clinical-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
 export const exportAuditCsv = async (filters: { action?: string; from?: string; to?: string }) =>
-  downloadBlob(API_MOCK ? demoCsv('audit') : await adminApi.exportAuditCsv(filters), `audit-log-${filters.from ?? 'all'}-${filters.to ?? 'all'}.csv`)
+  downloadBlob(API_MOCK ? demoCsv() : await adminApi.exportAuditCsv(filters), `audit-log-${filters.from ?? 'all'}-${filters.to ?? 'all'}.csv`)
 
 export const getPaymentProof = (path: string) => api.getBlob(`/api/v1/files/download/${path}`)
 
