@@ -47,7 +47,8 @@ export const adminApi = {
     api.put(`/api/v1/admin/therapists/${id}/clients-limit`, { clients_limit }),
 
   // المدفوعات — المدير والمدير الرئيسي
-  payments: (page?: number) => api.get<Page<ApiPayment>>(`/api/v1/admin/payments${qs({ page })}`),
+  payments: (f: { page?: number; status?: 'pending' | 'approved' | 'rejected' | 'all'; per_page?: number } = {}) =>
+    api.get<Page<ApiPayment>>(`/api/v1/admin/payments${qs(f)}`),
   reviewPayment: (id: string, action: 'approve' | 'reject', note?: string) =>
     api.post(`/api/v1/admin/payments/${id}/review`, { action, note }, true),
 

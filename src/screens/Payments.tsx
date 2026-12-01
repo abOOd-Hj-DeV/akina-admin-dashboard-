@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { getFinanceSummary, getPaymentProof, listPayments, reviewPayment } from '../services/data'
+import { getFinanceSummary, getPaymentProof, listPaymentsPage, reviewPayment } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
-import { Badge, Banner, Btn, Card, DataState, DataValue, PageHeader } from '../components/ui'
+import { Badge, Banner, Btn, Card, DataState, DataValue, PageHeader, Pager } from '../components/ui'
 import Icon from '../components/Icon'
 import { formatAdminDate } from '../lib/format-date'
 
@@ -35,8 +35,17 @@ function ProofPreview({ blob, paymentId, patientName, onClose }: {
 }
 
 function PaymentReview() {
-  const { data, loading, error, reload } = useAsync(listPayments)
-  const list = data ?? []
+  const [status, setStatus] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending')
+  const [page, setPage] = useState(1)
+  const queryKey = `${status}:${page}`
+  const { data: loaded, loading, error, reload } = useAsync(
+    () => listPaymentsPage({ status, page }).then(result => ({ ...result, queryKey })),
+    [queryKey],
+    { interval: 0 },
+  )
+  const current = loaded?.queryKey === queryKey ? loaded : undefined
+  if (!error && current && page > current.lastPage) setPage(current.lastPage)
+  const list = current?.rows ?? []
   const needsCurrency = list.some(payment => !payment.currency)
   const { data: financeSummary } = useAsync(
     () => needsCurrency ? getFinanceSummary() : Promise.resolve(undefined),
@@ -68,6 +77,7 @@ function PaymentReview() {
       setDone((d) => ({ ...d, [id]: action === 'approve' ? 'approved' : 'rejected' }))
       setRejecting(null)
       setNote('')
+      await reload()
     } catch {
       setErr('تعذّرت مراجعة الحوالة. تحقق من حالتها قبل إعادة المحاولة.')
     } finally {
@@ -98,10 +108,23 @@ function PaymentReview() {
     <>
       <PageHeader title="مراجعة الحوالات" />
       {err && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-700">{err}</p>}
-      <Banner tone="amber"><Icon name="clock" size={14} className="ms-1 inline" /> متوسط وقت التحقق: 12 ساعة — <DataValue loading={loading} error={error} value={pending.length} /> حوالة بانتظار المراجعة</Banner>
+      <Banner tone="amber"><Icon name="clock" size={14} className="ms-1 inline" /> متوسط وقت التحقق: 12 ساعة — <DataValue loading={loading} error={error} value={status === 'pending' ? (current?.total ?? 0) : pending.length} /> حوالة بانتظار المراجعة</Banner>
+
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-[13px] text-[#657381]">
+        <label>حالة الدفع
+          <select aria-label="تصفية حسب حالة الدفع" className="ms-2 rounded-xl border border-[#ebebeb] bg-white px-3 py-2" value={status}
+            onChange={event => { setStatus(event.target.value as typeof status); setPage(1) }}>
+            <option value="pending">قيد المراجعة — طابور العمل</option>
+            <option value="approved">تمت الموافقة</option>
+            <option value="rejected">مرفوض</option>
+            <option value="all">الكل</option>
+          </select>
+        </label>
+        {status !== 'pending' && <span>سجل تاريخي للقراءة؛ لا تظهر إجراءات المراجعة إلا للحوالات المعلقة.</span>}
+      </div>
 
       <div className="space-y-4">
-        <DataState loading={loading} error={error} hasData={data !== undefined} empty={data !== undefined && list.length === 0} onRetry={reload} />
+        <DataState loading={loading} error={error} hasData={current !== undefined} empty={current !== undefined && list.length === 0} onRetry={reload} />
         {list.map((p) => {
           const state = done[p.id]
           const receipt = p.receipt
@@ -151,6 +174,7 @@ function PaymentReview() {
           )
         })}
       </div>
+      {current && <Pager label="صفحات المدفوعات" totalLabel="إجمالي الحوالات" page={current.page} lastPage={current.lastPage} total={current.total} onPage={setPage} />}
       <p className="mt-4 text-[12px] text-[#657381]">عند الرفض تُرسل ملاحظة للمريض لإعادة رفع الإيصال. كل قرار يُسجل في سجل التدقيق.</p>
     </>
   )

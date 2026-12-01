@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.stubEnv('VITE_API_URL', '')
   vi.stubEnv('VITE_API_MOCK', 'false')
   fetchApi.mockReset().mockImplementation(async url => {
-    if (url === `${payments}?page=1`) return page([row])
+    if (url === `${payments}?page=1&per_page=5`) return page([row])
     if (url === financeSummary) return Response.json({ data: { currency: 'EUR' } })
     if (url === `/api/v1/files/download/${path}`) return new Response('preview', { headers: { 'Content-Type': 'image/png' } })
     if (url === `${payments}/${id}/review`) return Response.json({})
@@ -88,7 +88,16 @@ it('previews the protected proof without displaying its path', async () => {
 })
 
 it('closes and revokes the first receipt after approval while another payment remains actionable', async () => {
-  fetchApi.mockResolvedValueOnce(page([row, { ...row, id: secondId, patient_name: 'مريض آخر', proof_file_path: null }]))
+  let firstApproved = false
+  fetchApi.mockImplementation(async url => {
+    if (url === `${payments}?page=1&per_page=5`) return page([
+      firstApproved ? { ...row, status: 'approved' } : row,
+      { ...row, id: secondId, patient_name: 'مريض آخر', proof_file_path: null },
+    ])
+    if (url === `/api/v1/files/download/${path}`) return new Response('preview', { headers: { 'Content-Type': 'image/png' } })
+    if (url === `${payments}/${id}/review`) { firstApproved = true; return Response.json({}) }
+    throw new Error(`Unexpected request ${url}`)
+  })
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:first-receipt')
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   const view = await mountPayments()
@@ -96,9 +105,10 @@ it('closes and revokes the first receipt after approval while another payment re
     await view.click('عرض الإيصال')
     const approve = Array.from(view.container.querySelectorAll('button')).filter(button => button.textContent?.trim() === 'الموافقة وتفعيل الاشتراك')
     await act(async () => approve[0].click())
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
     expect(view.container.querySelector('img')).toBeNull()
     expect(revoke).toHaveBeenCalledWith('blob:first-receipt')
-    expect(approve[1].disabled).toBe(false)
+    expect(Array.from(view.container.querySelectorAll('button')).filter(button => button.textContent?.trim() === 'الموافقة وتفعيل الاشتراك').map(button => button.disabled)).toEqual([false])
   } finally {
     await view.unmount()
   }
@@ -117,6 +127,34 @@ it('labels a receipt with its owner and closes it when rejection starts for a di
     expect(view.container.querySelector('img')).toBeNull()
     expect(preview?.textContent).toContain(id)
     expect(preview?.textContent).toContain(row.patient_name)
+  } finally {
+    await view.unmount()
+  }
+})
+
+it('loads approved history through the server status filter and never offers review controls there', async () => {
+  const urls: string[] = []
+  fetchApi.mockImplementation(async url => {
+    urls.push(String(url))
+    if (url === `${payments}?page=1&per_page=5`) return page([row])
+    if (url === `${payments}?page=1&per_page=5&status=approved`) {
+      return Response.json({ data: [{ ...row, id: secondId, status: 'approved', reviewed_at: '2026-01-02T00:00:00Z' }], pagination: { current_page: 1, last_page: 3, total: 11 } })
+    }
+    if (url === financeSummary) return Response.json({ data: { currency: 'EUR' } })
+    throw new Error(`Unexpected request ${url}`)
+  })
+  const view = await mountPayments()
+  try {
+    const select = view.container.querySelector('[aria-label="تصفية حسب حالة الدفع"]') as HTMLSelectElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, 'approved')
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    expect(urls).toContain(`${payments}?page=1&per_page=5&status=approved`)
+    expect(view.container.textContent).toContain('تمت الموافقة')
+    expect(view.container.textContent).not.toContain('الموافقة وتفعيل الاشتراك')
+    expect(view.container.textContent).toContain('صفحة 1 من 3')
   } finally {
     await view.unmount()
   }
