@@ -120,7 +120,7 @@ function PaymentReview() {
             <option value="all">الكل</option>
           </select>
         </label>
-        {status !== 'pending' && <span>سجل تاريخي؛ تظهر إجراءات الموافقة والرفض للحوالات المعلقة فقط.</span>}
+        {status !== 'pending' && <span>سجل تاريخي للقراءة؛ تُتخذ إجراءات المراجعة من قائمة العمل (قيد المراجعة) فقط.</span>}
       </div>
 
       <div className="space-y-4">
@@ -145,7 +145,7 @@ function PaymentReview() {
                   {receipt && <Btn tone="ghost" disabled={busy} onClick={() => void showProof(p.id, receipt)}>عرض الإيصال</Btn>}
                 </div>
               </div>
-              {!state && p.status !== 'تمت الموافقة' && p.status !== 'مرفوض' && (
+              {status === 'pending' && !state && p.status !== 'تمت الموافقة' && p.status !== 'مرفوض' && (
                 <div className="flex gap-2">
                   <Btn tone="green" disabled={busy || rejecting === p.id} onClick={() => void act(p.id, 'approve')} className="px-3 py-2 text-[12px]">
                     الموافقة وتفعيل الاشتراك
