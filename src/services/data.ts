@@ -217,6 +217,13 @@ const patientFilters = ({ search, status, compliance, unassigned }: Omit<Patient
   unassigned: unassigned || undefined,
 })
 
+/** وضع العرض: يشتق مستوى/درجة الالتزام من حقل compliance في البيانات التجريبية. */
+const withDemoCompliance = <T extends { compliance?: number | null }>(p: T): T & { complianceScore: number | null; complianceLevel: 'high' | 'medium' | 'low' | null } => ({
+  ...p,
+  complianceScore: p.compliance ?? null,
+  complianceLevel: p.compliance == null ? null : p.compliance >= 70 ? 'high' : p.compliance >= 50 ? 'medium' : 'low',
+})
+
 const mockPatientRows = ({ search, status, compliance, unassigned }: Omit<PatientQuery, 'page'>) => {
   const term = search.trim().toLowerCase()
   const level = (value: number) => (value >= 70 ? 'high' : value >= 50 ? 'medium' : 'low')
@@ -230,11 +237,7 @@ const mockPatientRows = ({ search, status, compliance, unassigned }: Omit<Patien
 /** صفحة مرضى واحدة بمعاملات الخادم الفعلية (search والفلاتر والصفحة). */
 export async function listPatientsPage(query: PatientQuery): Promise<PageResult<Patient>> {
   if (API_MOCK) {
-    const rows = mockPatientRows(query).map(p => ({
-      ...p,
-      complianceScore: p.compliance ?? null,
-      complianceLevel: p.compliance == null ? null : (p.compliance >= 70 ? 'high' : p.compliance >= 50 ? 'medium' : 'low') as Patient['complianceLevel'],
-    }))
+    const rows = mockPatientRows(query).map(withDemoCompliance)
     return wait({
       rows: rows.slice((query.page - 1) * PATIENTS_PER_PAGE, query.page * PATIENTS_PER_PAGE),
       page: query.page,
@@ -489,7 +492,7 @@ export const getPatient = (id?: string | null): Promise<(Patient & { therapistNa
   if (API_MOCK) {
     const patient = mock.patients.find(patient => patient.id === id)
     if (!patient) return wait(null)
-    return wait({ ...patient, therapistName: mock.therapists.find(therapist => therapist.id === patient.therapistId)?.full_name })
+    return wait({ ...withDemoCompliance(patient), therapistName: mock.therapists.find(therapist => therapist.id === patient.therapistId)?.full_name })
   }
   return adminApi.patient(id).then(({ data }) => {
     // لا يُعرض ملف غير المطلوب: معرّف الرد يجب أن يطابق المعرّف المطلوب.
