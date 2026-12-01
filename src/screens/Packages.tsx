@@ -37,6 +37,7 @@ function parseDraft(draft: Draft, creating: boolean): { body?: Required<PackageW
   const quota = asInt(draft.daily_sessions_quota)
   if (creating && !/^[a-z0-9_-]+$/.test(code)) return { error: 'رمز الباقة مطلوب ويقبل أحرفاً لاتينية صغيرة وأرقاماً وشرطات فقط.' }
   if (!name) return { error: 'اسم الباقة مطلوب.' }
+  if (!draft.price.trim()) return { error: 'سعر الباقة مطلوب؛ أدخل 0 صراحة إن كانت مجانية.' }
   if (!Number.isFinite(price) || price < 0 || price > 999999.99) return { error: 'أدخل سعراً صحيحاً بين 0 و999999.99.' }
   if (!Number.isInteger(sessions) || sessions < 1 || sessions > 500) return { error: 'عدد الجلسات يجب أن يكون بين 1 و500.' }
   if (!Number.isInteger(days) || days < 1 || days > 730) return { error: 'مدة الباقة يجب أن تكون بين 1 و730 يوماً.' }
@@ -203,7 +204,7 @@ export default function Packages() {
           <form aria-label="إنشاء باقة" className="space-y-3" onSubmit={e => { e.preventDefault(); create() }}>
             <PackageFields draft={createDraft} setDraft={setCreateDraft} creating locked={false} />
             <div className="flex gap-2">
-              <Btn tone="green" disabled={saving} onClick={create}>حفظ الباقة</Btn>
+              <Btn tone="green" type="submit" disabled={saving}>حفظ الباقة</Btn>
               <Btn tone="ghost" onClick={() => setCreating(false)}>إلغاء</Btn>
             </div>
           </form>
@@ -258,7 +259,7 @@ export default function Packages() {
                     )}
                     <PackageFields draft={editDraft} setDraft={setEditDraft} creating={false} locked={p.is_published} />
                     <div className="flex gap-2">
-                      <Btn tone="green" disabled={saving} onClick={() => save(p)}>حفظ التعديل</Btn>
+                      <Btn tone="green" type="submit" disabled={saving}>حفظ التعديل</Btn>
                       <Btn tone="ghost" onClick={() => setEditing(null)}>إلغاء</Btn>
                     </div>
                   </form>
