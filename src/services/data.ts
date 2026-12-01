@@ -319,7 +319,31 @@ export async function getTherapistOptions() {
 }
 
 export const listPayments = () =>
-  API_MOCK ? wait(mock.payments) : fetchPages(page => adminApi.payments(page)).then(rows => rows.map(mapPayment))
+  API_MOCK ? wait(mock.payments) : fetchPages(page => adminApi.payments({ page })).then(rows => rows.map(mapPayment))
+
+export type PaymentStatusFilter = 'pending' | 'approved' | 'rejected' | 'all'
+export const PAYMENTS_PER_PAGE = 5
+export interface PaymentQuery { status: PaymentStatusFilter; page: number }
+
+/** صفحة واحدة من مراجعة/سجل المدفوعات. الوضع الافتراضي pending يستدعي المسار بلا status حتى يبقى نفس طابور العمل FIFO في الخادم. */
+export async function listPaymentsPage(query: PaymentQuery): Promise<PageResult<Payment>> {
+  if (API_MOCK) {
+    const rows = mock.payments
+    return wait({
+      rows: rows.slice((query.page - 1) * PAYMENTS_PER_PAGE, query.page * PAYMENTS_PER_PAGE),
+      page: query.page,
+      lastPage: Math.max(1, Math.ceil(rows.length / PAYMENTS_PER_PAGE)),
+      total: rows.length,
+    })
+  }
+  const response = await adminApi.payments({
+    page: query.page,
+    per_page: PAYMENTS_PER_PAGE,
+    status: query.status === 'pending' ? undefined : query.status,
+  })
+  const page = onePage(response, query.page)
+  return { ...page, rows: page.rows.map(mapPayment) }
+}
 
 export const getPaymentProof = (path: string) => api.getBlob(`/api/v1/files/download/${path}`)
 
