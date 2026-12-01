@@ -47,6 +47,16 @@ async function open() {
 }
 const button = (root: ParentNode, label: string) => [...root.querySelectorAll('button')].find(b => b.textContent?.trim() === label) as HTMLButtonElement | undefined
 const click = async (el: HTMLElement | undefined) => { expect(el).toBeTruthy(); await act(async () => { el!.click() }); await settle() }
+// jsdom does not implement form activation behavior, so programmatic clicks on
+// type=submit buttons never reach onSubmit; fire the submit event the browser
+// would have fired instead.
+const submit = async (el: HTMLElement | undefined) => {
+  expect(el).toBeTruthy()
+  const form = el!.closest('form')
+  expect(form).toBeTruthy()
+  await act(async () => { form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+  await settle()
+}
 const type = async (root: ParentNode, label: string, value: string) => {
   const el = root.querySelector(`[aria-label="${label}"]`) as HTMLInputElement | HTMLTextAreaElement
   expect(el).toBeTruthy()
@@ -69,7 +79,7 @@ it('ينشئ مسودة ثم ينشرها ثم يخفيها، وتبقى الح�
   let view = await open()
   await click(button(view.container, '+ باقة جديدة'))
   await fillCreate(view)
-  await click(button(view.container, 'حفظ الباقة'))
+  await submit(button(view.container, 'حفظ الباقة'))
   expect(adminApi.createPackage).toHaveBeenCalledWith({ code: 'qa_browser_pkg', name: 'باقة QA اصطناعية', description: 'وصف اصطناعي', price: 120, number_of_sessions: 6, duration_days: 42, daily_sessions_quota: 2 })
   const created = () => card(view, 'pkg-new-1')
   expect(created().textContent).toContain('غير منشورة')
@@ -95,7 +105,7 @@ it('يقفل شروط الباقة المنشورة ويرسل الاسم وال
   const locked = card(view, 'pkg-published')
   expect((locked.querySelector('[aria-label="سعر الباقة"]') as HTMLInputElement).disabled).toBe(true)
   await type(locked, 'اسم الباقة', 'اسم معدل')
-  await click(button(locked, 'حفظ التعديل'))
+  await submit(button(locked, 'حفظ التعديل'))
   expect(adminApi.updatePackage).toHaveBeenLastCalledWith('pkg-published', { name: 'اسم معدل', description: 'وصف' })
 
   await click(button(card(view, 'pkg-draft'), 'تحرير'))
@@ -103,7 +113,7 @@ it('يقفل شروط الباقة المنشورة ويرسل الاسم وال
   expect((draft.querySelector('[aria-label="سعر الباقة"]') as HTMLInputElement).disabled).toBe(false)
   await type(draft, 'سعر الباقة', '190')
   await type(draft, 'عدد الجلسات', '9')
-  await click(button(draft, 'حفظ التعديل'))
+  await submit(button(draft, 'حفظ التعديل'))
   expect(adminApi.updatePackage).toHaveBeenLastCalledWith('pkg-draft', { name: 'مسودة باقة', description: null, price: 190, number_of_sessions: 9, duration_days: 60, daily_sessions_quota: 1 })
   await view.unmount()
 })
@@ -112,13 +122,13 @@ it('يرفض الإدخال الناقص محلياً ويعرض فشل الخا
   const { ApiError } = await import('../api/client')
   const view = await open()
   await click(button(view.container, '+ باقة جديدة'))
-  await click(button(view.container, 'حفظ الباقة'))
+  await submit(button(view.container, 'حفظ الباقة'))
   expect(adminApi.createPackage).not.toHaveBeenCalled()
   expect(view.container.querySelector('[role="alert"]')?.textContent).toContain('رمز الباقة')
 
   await fillCreate(view)
   adminApi.createPackage.mockRejectedValueOnce(new ApiError(409, 'A package with this code already exists.'))
-  await click(button(view.container, 'حفظ الباقة'))
+  await submit(button(view.container, 'حفظ الباقة'))
   expect(view.container.querySelector('[role="alert"]')?.textContent).toContain('already exists')
   expect(view.container.querySelector('[role="status"]')).toBeNull()
   expect(server.packages).toHaveLength(2)
