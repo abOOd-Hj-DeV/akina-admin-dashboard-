@@ -120,7 +120,7 @@ function PaymentReview() {
             <option value="all">الكل</option>
           </select>
         </label>
-        {status !== 'pending' && <span>سجل تاريخي للقراءة؛ لا تظهر إجراءات المراجعة إلا للحوالات المعلقة.</span>}
+        {status !== 'pending' && <span>سجل تاريخي؛ تظهر إجراءات الموافقة والرفض للحوالات المعلقة فقط.</span>}
       </div>
 
       <div className="space-y-4">
