@@ -54,7 +54,10 @@ function TicketDetail({ id, canProcess, userId, onChanged, onClose }: {
               ))}
               {ticket.replies?.length === 0 && <li className="text-[13px] text-[#657381]">لا توجد ردود بعد.</li>}
             </ol>
-            {!open && <p className="text-[13px] text-[#657381]">التذكرة مغلقة: لا يمكن إضافة ردود جديدة.</p>}
+            {!open && <p className="text-[13px] text-[#657381]">التذكرة مغلقة: لا يمكن إضافة ردود جديدة. {canProcess ? 'يمكن إعادة فتحها عند الحاجة.' : ''}</p>}
+            {canProcess && !open && (
+              <Btn tone="outline" disabled={busy} onClick={() => void act(() => setTicketStatus(id, 'open'), 'تعذّرت إعادة فتح التذكرة.')}>إعادة فتح التذكرة</Btn>
+            )}
             {canProcess && open && (
               <div className="space-y-2">
                 <textarea aria-label="نص الرد" value={body} onChange={event => setBody(event.target.value)} rows={3} maxLength={2000}

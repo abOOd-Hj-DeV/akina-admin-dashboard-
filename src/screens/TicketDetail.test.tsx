@@ -93,3 +93,37 @@ it('lets a read-only role read the thread without any processing control', async
   expect(writes()).toEqual([])
   await view.unmount()
 })
+
+it('lets the admin role process tickets and reopen a closed ticket without fake local state', async () => {
+  auth.role = 'admin'
+  const { view, button, click, detail } = await open()
+  expect(button('إرسال الرد')).toBeTruthy()
+  expect(button('إغلاق التذكرة')).toBeTruthy()
+  await click(button('إغلاق التذكرة')!)
+  expect(detail().textContent).toContain('مغلقة')
+  await click(button('إعادة فتح التذكرة')!)
+  expect(detail().textContent).toContain('مفتوحة')
+  expect(view.container.querySelector('[aria-label="نص الرد"]')).toBeTruthy()
+  expect(writes()).toEqual([
+    { url: '/api/v1/admin/support/t-1/status', body: { status: 'closed' } },
+    { url: '/api/v1/admin/support/t-1/status', body: { status: 'open' } },
+  ])
+  await view.unmount()
+})
+
+it('hides submitter identity from clinical_supervisor while support_agent retains the operational name', async () => {
+  const { view } = await open()
+  expect(view.container.textContent).toContain('مريض اصطناعي')
+  await view.unmount()
+
+  auth.role = 'clinical_supervisor'
+  ticket.user = { id: 'p-1' }
+  ticket.replies = [{ id: 'r-1', user_id: 'p-1', from_staff: false, author_name: null, body: 'بلاغ سريري محتمل', created_at: '2026-10-01T09:00:00Z' }]
+  const view2 = await open()
+  expect(view2.view.container.textContent).not.toContain('مريض اصطناعي')
+  expect(view2.view.container.textContent).not.toContain('whatsapp')
+  expect(view2.detail().textContent).toContain('بلاغ سريري محتمل')
+  expect(view2.detail().textContent).toContain('مقدّم البلاغ')
+  expect(view2.button('إعادة فتح التذكرة')).toBeUndefined()
+  await view2.view.unmount()
+})

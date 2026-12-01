@@ -115,3 +115,10 @@ describe('مصفوفة الصلاحيات', () => {
     }
   })
 })
+
+
+it('admin can process support tickets while clinical_supervisor remains read-only', () => {
+  expect(access('admin', 'tickets').level).toBe('full')
+  expect(access('support_agent', 'tickets').level).toBe('full')
+  expect(access('clinical_supervisor', 'tickets').level).toBe('read')
+})
