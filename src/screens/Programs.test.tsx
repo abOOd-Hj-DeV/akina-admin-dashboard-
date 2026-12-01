@@ -12,7 +12,8 @@ const adminApi = vi.hoisted(() => ({
   programs: vi.fn(),
   createProgram: vi.fn(),
   updateProgram: vi.fn(),
-  deleteProgram: vi.fn(),
+  archiveProgram: vi.fn(),
+  unarchiveProgram: vi.fn(),
   createProgramModule: vi.fn(),
   updateProgramModule: vi.fn(),
 }))
@@ -61,7 +62,17 @@ beforeEach(() => {
     Object.assign(module, body)
     return { message: 'ok', module }
   })
-  adminApi.deleteProgram.mockReset()
+  adminApi.archiveProgram.mockReset().mockImplementation(async id => {
+    const index = server.programs.findIndex(p => p.id === id)
+    const program = server.programs[index]
+    server.programs.splice(index, 1)
+    return { message: 'archived', program: { ...program, archived_at: '2026-01-02T00:00:00Z' } }
+  })
+  adminApi.unarchiveProgram.mockReset().mockImplementation(async id => {
+    const program = seed().find(p => p.id === id) ?? { id, name: 'برنامج مؤرشف', description: '', is_core: false, modules_count: 0, modules: [] }
+    server.programs.push({ ...program, archived_at: null })
+    return { message: 'restored', program }
+  })
 })
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
@@ -145,7 +156,7 @@ it('السوبر ينشئ برنامجاً ويضيف وحدة ويعاينه، 
   expect(view.container.querySelectorAll('[data-program]')).toHaveLength(3)
   expect(server.programs.find(p => p.id === 'prog-new-1')!.modules).toHaveLength(1)
   expect(server.programs.find(p => p.id === 'prog-a')!.modules![0].body).toBe('نص أصلي')
-  expect(adminApi.deleteProgram).not.toHaveBeenCalled()
+  expect(adminApi.archiveProgram).not.toHaveBeenCalled()
   await view.unmount()
 })
 
@@ -197,7 +208,7 @@ it.each(['admin'] as Role[])('حساب القراءة (%s) يعاين فقط و�
   auth.role = role
   const view = await open()
   expect(view.container.textContent).toContain('قراءة فقط')
-  for (const label of ['+ برنامج جديد', 'تحرير', 'حفظ الوحدة', '+ إضافة وحدة', 'أرشفة (غير متاحة)']) {
+  for (const label of ['+ برنامج جديد', 'تحرير', 'حفظ الوحدة', '+ إضافة وحدة', 'أرشفة']) {
     expect(button(view.container, label)).toBeUndefined()
   }
   await click(button(card(view, 'prog-a'), 'معاينة الوحدات'))
@@ -207,14 +218,36 @@ it.each(['admin'] as Role[])('حساب القراءة (%s) يعاين فقط و�
   await view.unmount()
 })
 
-it('الأرشفة معطّلة بوضوح ولا تستدعي الحذف', async () => {
+it('يطلب تأكيداً ثم يؤرشف عبر POST فقط ويخفي البرنامج مع إتاحة استعادة الجلسة', async () => {
   const view = await open()
-  const archive = button(card(view, 'prog-a'), 'أرشفة (غير متاحة)')!
-  expect(archive.disabled).toBe(true)
-  expect(archive.parentElement?.getAttribute('title')).toContain('لا توجد سياسة أرشفة معتمدة')
-  await click(archive)
-  expect(adminApi.deleteProgram).not.toHaveBeenCalled()
-  expect(button(view.container, 'نشر')).toBeUndefined()
+  await click(button(card(view, 'prog-a'), 'أرشفة'))
+  expect(view.container.querySelector('[role="dialog"]')?.textContent).toContain('ليست عملية حذف')
+  expect(adminApi.archiveProgram).not.toHaveBeenCalled()
+  await click(button(view.container, 'إلغاء'))
+  expect(card(view, 'prog-a')).toBeTruthy()
+
+  await click(button(card(view, 'prog-a'), 'أرشفة'))
+  await click(button(view.container, 'تأكيد الأرشفة'))
+  expect(adminApi.archiveProgram).toHaveBeenCalledWith('prog-a')
+  expect(view.container.querySelector('[data-program="prog-a"]')).toBeNull()
+  expect(view.container.textContent).toContain('استعادة من الأرشيف')
+
+  await click(button(view.container, 'استعادة من الأرشيف'))
+  expect(adminApi.unarchiveProgram).toHaveBeenCalledWith('prog-a')
+  expect(card(view, 'prog-a')).toBeTruthy()
+  expect(view.container.textContent).not.toContain('استعادة من الأرشيف')
+  await view.unmount()
+})
+
+it('لا يدّعي نجاح الأرشفة عند رفض الخادم ولا يزيل البرنامج', async () => {
+  const { ApiError } = await import('../api/client')
+  adminApi.archiveProgram.mockRejectedValueOnce(new ApiError(403, 'This action is unauthorized.'))
+  const view = await open()
+  await click(button(card(view, 'prog-a'), 'أرشفة'))
+  await click(button(view.container, 'تأكيد الأرشفة'))
+  expect(view.container.querySelector('[role="alert"]')?.textContent).toContain('رفض الخادم العملية')
+  expect(view.container.querySelector('[role="status"]')).toBeNull()
+  expect(card(view, 'prog-a')).toBeTruthy()
   await view.unmount()
 })
 

@@ -346,6 +346,7 @@ export interface ApiProgram {
   modules?: ApiProgramModule[]
   created_at?: string
   updated_at?: string
+  archived_at?: string | null
 }
 
 export type StaffAction = 'deactivate' | 'reactivate' | 'resend_invite' | 'cancel_invite'
