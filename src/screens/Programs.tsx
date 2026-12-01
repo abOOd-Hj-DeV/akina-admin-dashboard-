@@ -104,7 +104,7 @@ export default function Programs() {
     void run(
       () => adminApi.archiveProgram(p.id),
       'تمت أرشفة البرنامج. لم يعد يظهر في الاختيارات الجديدة، وبقي سجل المرضى الحالي مقروءاً.',
-      () => { setConfirmArchive(null); setArchivedSession(rows => [...rows.filter(row => row.id !== p.id), p]); setPanel(null) },
+      () => { setConfirmArchive(null); setArchivedSession(rows => [...rows.filter(row => row.id !== p.id), p]); setPanel(panel => panel?.id === p.id ? null : panel) },
     )
   }
   const unarchive = (p: ApiProgram) => {
