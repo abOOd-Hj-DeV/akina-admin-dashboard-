@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { listAuditPage } from '../services/data'
+import { exportAuditCsv, listAuditPage } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Banner, Btn, Card, DataState, PageHeader, Pager, Table } from '../components/ui'
 import Icon from '../components/Icon'
@@ -46,6 +46,20 @@ export default function Audit() {
   const auditLog = current?.rows ?? []
   const full = a.level === 'full'
   const filtered = action !== '' || from !== '' || to !== ''
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const canExport = role === 'admin' || role === 'super_admin'
+  const exportCsv = async () => {
+    if (exporting || invalidRange) return
+    setExporting(true); setExportError(null)
+    try {
+      await exportAuditCsv({ action: action || undefined, from: from || undefined, to: to || undefined })
+    } catch {
+      setExportError('تعذّر تنزيل ملف CSV من الخادم. لم يُنشأ ملف بديل.')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <>
@@ -74,9 +88,10 @@ export default function Audit() {
             )}
             <Btn tone="outline" className="px-3 py-2 text-[12px]" onClick={() => { setRefresh(value => value + 1); setPage(1) }}>تحديث</Btn>
           </div>
-          {full && <Btn tone="outline" className="px-3 py-1.5 text-[12px]">تصدير السجل</Btn>}
+          {canExport && <Btn tone="outline" disabled={exporting || invalidRange} className="px-3 py-1.5 text-[12px]" onClick={() => void exportCsv()}>تصدير CSV</Btn>}
         </div>
         {invalidRange && <p role="alert" className="mb-3 text-[13px] text-red-700">تاريخ النهاية يجب ألا يسبق تاريخ البداية.</p>}
+        {exportError && <p role="alert" className="mb-3 text-[13px] text-red-700">{exportError}</p>}
         <DataState loading={loading} error={error} hasData={current !== undefined} empty={current !== undefined && auditLog.length === 0}
           emptyMessage={filtered ? 'لا توجد سجلات مطابقة للتصفية.' : undefined} onRetry={reload} />
         <Table cols={['الوقت', 'المستخدم', 'الإجراء', 'الهدف', 'التفاصيل', 'IP']}>

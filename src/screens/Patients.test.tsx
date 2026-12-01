@@ -64,9 +64,15 @@ async function open() {
     await settle()
   }
   const press = async (text: string) => {
+    const before = view.container.textContent?.match(/الصفحة \d+ من \d+/)?.[0]
     const button = [...view.container.querySelectorAll('button')].find(b => b.textContent === text)
     await act(async () => button?.click())
-    await settle()
+    // Never sample the stale previous page: wait until the server-backed page label changes.
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      await settle(10)
+      const now = view.container.textContent?.match(/الصفحة \d+ من \d+/)?.[0]
+      if (now && now !== before) return
+    }
   }
   return { view, ids, type, choose, press, text: () => view.container.textContent ?? '' }
 }

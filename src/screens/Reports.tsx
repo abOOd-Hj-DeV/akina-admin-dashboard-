@@ -4,7 +4,7 @@ import { Btn, Card, DataState, PageHeader, StatCard } from '../components/ui'
 import Icon from '../components/Icon'
 import { API_MOCK } from '../api/client'
 import { useState } from 'react'
-import { getClinicalReport, getFinanceSummary, getOverview } from '../services/data'
+import { exportClinicalCsv, exportFinanceCsv, getClinicalReport, getFinanceSummary, getOverview } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import type { ApiClinicalReport, ApiFinanceSummary, ApiOverview, ReportPeriod } from '../api/types'
 import { formatAdminDate } from '../lib/format-date'
@@ -179,7 +179,20 @@ export default function Reports() {
   const list = kind === 'earnings' ? [] : API_MOCK ? DEMO_REPORTS[kind]
     : kind === 'clinical' ? clinicalReports(overviewState.data as ApiClinicalReport | null ?? null)
     : overviewReports(kind, overviewState.data as ApiOverview | null ?? null)
-  const full = a.level === 'full'
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const exportCsv = async () => {
+    if (exporting) return
+    setExporting(true); setExportError(null)
+    try {
+      if (kind === 'clinical') await exportClinicalCsv(period)
+      else await exportFinanceCsv(period)
+    } catch {
+      setExportError('تعذّر تنزيل ملف CSV من الخادم. لم يُنشأ ملف بديل.')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <>
@@ -226,12 +239,11 @@ export default function Reports() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-[16px] font-semibold text-[#0a0a0a]">تصدير التقرير</h3>
-            <p className="text-[12px] text-[#657381]">التصدير يُسجل في سجل التدقيق</p>
+            <p className="text-[12px] text-[#657381]">CSV حقيقي من الخادم بالفترة المطبقة نفسها؛ يُسجل في سجل التدقيق. لا يتوفر تصدير PDF أو تقرير مخصص حالياً.</p>
+            {exportError && <p role="alert" className="mt-1 text-[12px] text-red-700">{exportError}</p>}
           </div>
           <div className="flex gap-2">
-            <Btn tone="outline">تصدير PDF</Btn>
-            <Btn tone="outline">تصدير CSV</Btn>
-            {full && <Btn>تقرير مخصص</Btn>}
+            <Btn tone="outline" disabled={exporting || (!canReadFinance && kind !== 'clinical')} onClick={() => void exportCsv()}>تصدير CSV</Btn>
           </div>
         </div>
       </Card>

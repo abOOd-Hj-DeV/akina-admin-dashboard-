@@ -8,6 +8,7 @@ import { useAsync } from '../hooks/useAsync'
 import { Badge, Card, Chip, DataState, DataValue, PageHeader, Pager, ProgressBar, SearchBar, Table } from '../components/ui'
 import Icon from '../components/Icon'
 import { formatAdminDate } from '../lib/format-date'
+import { complianceDisplay } from '../lib/compliance'
 
 const tName = (ts: { id: string; name: string }[], id: string) => ts.find((t) => t.id === id || t.name === id)?.name ?? (id.startsWith('د.') ? id : '—')
 const statusTone = (s: string) => (s === 'نشط' ? 'green' : s === 'في خطر' ? 'red' : s === 'مجمّد' ? 'gray' : 'amber') as 'green' | 'red' | 'gray' | 'amber'
@@ -27,9 +28,11 @@ export default function Patients() {
   // أي تغيير في شرط البحث أو التصفية يعيد الترقيم إلى الصفحة الأولى.
   const condition = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(1) }
   useEffect(() => {
+    // لا مؤقّت عندما لا يتغير النص؛ وإلا أعاد ضبط الصفحة بعد 300ms حتى أثناء التنقل.
+    if (term.trim() === search) return undefined
     const timer = window.setTimeout(() => condition(setSearch)(term.trim()), 300)
     return () => window.clearTimeout(timer)
-  }, [term])
+  }, [term, search])
   const queryKey = JSON.stringify([search, status, compliance, unassigned, page])
   const { data: loaded, loading: pageLoading, error, reload } = useAsync(
     () => listPatientsPage({ search, status, compliance, unassigned, page }).then(result => ({ ...result, queryKey })),
@@ -118,7 +121,7 @@ export default function Patients() {
                     <td className="px-3 py-3"><Badge tone={statusTone(p.status)}>{p.status}</Badge></td>
                     <td className="px-3 py-3 text-[#657381]">{p.subscription}</td>
                     <td className="px-3 py-3"><ProgressBar value={p.progress} /></td>
-                    <td className={`px-3 py-3 font-medium ${p.compliance < 50 ? 'text-[#fd4438]' : 'text-emerald-600'}`}>{p.compliance}%</td>
+                    <td className={`px-3 py-3 font-medium ${complianceDisplay(p).className}`}>{complianceDisplay(p).text}</td>
                   </>
                 )}
                 {hideClinical && !statusOnly && (

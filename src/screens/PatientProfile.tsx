@@ -8,6 +8,7 @@ import { API_MOCK } from '../api/client'
 import { Badge, Btn, Card, DataState, PageHeader, ProgressBar } from '../components/ui'
 import Icon from '../components/Icon'
 import { formatAdminDate } from '../lib/format-date'
+import { complianceDisplay } from '../lib/compliance'
 import { redFlagPriority } from '../lib/red-flag-label'
 
 const TABS = ['بيانات الحساب', 'المعالج والبرنامج', 'التقدم العلاجي', 'سجل المزاج', 'الجلسات', 'التحذيرات', 'المستندات']
@@ -112,7 +113,7 @@ export default function PatientProfile() {
               <Field k="الحالة" v={p.status} />
               <Field k="الاشتراك" v={p.subscription} />
               <Field k="آخر نشاط" v={formatAdminDate(p.lastActivity)} />
-              {!limited && <Field k="نسبة الالتزام" v={`${p.compliance}%`} />}
+              {!limited && <Field k="الالتزام" v={complianceDisplay(p).text} />}
             </div>
           )}
           {tabs[tab] === 'المعالج والبرنامج' && (

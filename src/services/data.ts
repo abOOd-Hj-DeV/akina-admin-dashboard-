@@ -24,8 +24,6 @@ const wait = <T>(v: T) => Promise.resolve(v)
 
 /* ---------- محوّلات API → نماذج العرض ---------- */
 
-const COMPLIANCE_PCT = { high: 85, medium: 60, low: 35 } as const
-
 const mapPatient = (p: ApiAdminPatient): Patient => ({
   id: p.id,
   name: p.full_name ?? '',
@@ -33,7 +31,9 @@ const mapPatient = (p: ApiAdminPatient): Patient => ({
   status: p.safety_flag ? 'في خطر' : p.is_active ? 'نشط' : 'مجمّد',
   subscription: '—',
   progress: p.upcoming_sessions_count,
-  compliance: p.compliance_level ? COMPLIANCE_PCT[p.compliance_level] : 0,
+  compliance: null,
+  complianceLevel: p.compliance_level,
+  complianceScore: p.compliance_score ?? null,
   lastActivity: p.last_login ?? '—',
   needsReport: p.compliance_level === 'low',
 })
@@ -217,20 +217,27 @@ const patientFilters = ({ search, status, compliance, unassigned }: Omit<Patient
   unassigned: unassigned || undefined,
 })
 
+/** وضع العرض: يشتق مستوى/درجة الالتزام من حقل compliance في البيانات التجريبية. */
+const withDemoCompliance = <T extends { compliance?: number | null }>(p: T): T & { complianceScore: number | null; complianceLevel: 'high' | 'medium' | 'low' | null } => ({
+  ...p,
+  complianceScore: p.compliance ?? null,
+  complianceLevel: p.compliance == null ? null : p.compliance >= 70 ? 'high' : p.compliance >= 50 ? 'medium' : 'low',
+})
+
 const mockPatientRows = ({ search, status, compliance, unassigned }: Omit<PatientQuery, 'page'>) => {
   const term = search.trim().toLowerCase()
   const level = (value: number) => (value >= 70 ? 'high' : value >= 50 ? 'medium' : 'low')
   return mock.patients.filter(p =>
     (!term || p.name.toLowerCase().includes(term))
     && (!status || (status === 'risk' ? p.status === 'في خطر' : status === 'inactive' ? p.status === 'مجمّد' : p.status !== 'مجمّد'))
-    && (!compliance || level(p.compliance) === compliance)
+    && (!compliance || level(p.compliance ?? 100) === compliance)
     && (!unassigned || !p.therapistId))
 }
 
 /** صفحة مرضى واحدة بمعاملات الخادم الفعلية (search والفلاتر والصفحة). */
 export async function listPatientsPage(query: PatientQuery): Promise<PageResult<Patient>> {
   if (API_MOCK) {
-    const rows = mockPatientRows(query)
+    const rows = mockPatientRows(query).map(withDemoCompliance)
     return wait({
       rows: rows.slice((query.page - 1) * PATIENTS_PER_PAGE, query.page * PATIENTS_PER_PAGE),
       page: query.page,
@@ -246,7 +253,7 @@ export async function listPatientsPage(query: PatientQuery): Promise<PageResult<
 export async function patientCounts(clinical = true): Promise<{ lowCompliance: number; atRisk: number }> {
   if (API_MOCK) {
     return wait({
-      lowCompliance: mock.patients.filter(p => p.compliance < 50).length,
+      lowCompliance: mock.patients.filter(p => (p.compliance ?? 100) < 50).length,
       atRisk: mock.patients.filter(p => p.status === 'في خطر').length,
     })
   }
@@ -344,6 +351,24 @@ export async function listPaymentsPage(query: PaymentQuery): Promise<PageResult<
   const page = onePage(response, query.page)
   return { ...page, rows: page.rows.map(mapPayment) }
 }
+
+export const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+const demoCsv = (name: string) =>
+  new Blob([`\uFEFFملاحظة,هذا تصدير تجريبي في وضع العرض (demo) ولا يحتوي بيانات فعلية\n`], { type: 'text/csv;charset=utf-8' })
+
+export const exportFinanceCsv = async (period: ReportPeriod) =>
+  downloadBlob(API_MOCK ? demoCsv('finance') : await adminApi.exportFinanceCsv(period), `finance-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
+export const exportClinicalCsv = async (period: ReportPeriod) =>
+  downloadBlob(API_MOCK ? demoCsv('clinical') : await adminApi.exportClinicalCsv(period), `clinical-report-${period.from ?? 'all'}-${period.to ?? 'all'}.csv`)
+export const exportAuditCsv = async (filters: { action?: string; from?: string; to?: string }) =>
+  downloadBlob(API_MOCK ? demoCsv('audit') : await adminApi.exportAuditCsv(filters), `audit-log-${filters.from ?? 'all'}-${filters.to ?? 'all'}.csv`)
 
 export const getPaymentProof = (path: string) => api.getBlob(`/api/v1/files/download/${path}`)
 
@@ -500,7 +525,7 @@ export const getPatient = (id?: string | null): Promise<(Patient & { therapistNa
   if (API_MOCK) {
     const patient = mock.patients.find(patient => patient.id === id)
     if (!patient) return wait(null)
-    return wait({ ...patient, therapistName: mock.therapists.find(therapist => therapist.id === patient.therapistId)?.full_name })
+    return wait({ ...withDemoCompliance(patient), therapistName: mock.therapists.find(therapist => therapist.id === patient.therapistId)?.full_name })
   }
   return adminApi.patient(id).then(({ data }) => {
     // لا يُعرض ملف غير المطلوب: معرّف الرد يجب أن يطابق المعرّف المطلوب.

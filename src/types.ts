@@ -34,7 +34,9 @@ export interface Patient {
   status: PatientStatus
   subscription: string
   progress: number
-  compliance: number
+  compliance: number | null
+  complianceLevel?: 'high' | 'medium' | 'low' | null
+  complianceScore?: number | null
   lastActivity: string
   needsReport?: boolean
 }
