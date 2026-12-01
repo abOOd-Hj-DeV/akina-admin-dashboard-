@@ -26,7 +26,9 @@ type Matrix = Record<Role, Partial<Record<Screen, Access>>>
 
 const m = (level: AccessLevel, mask?: Access['mask']): Access => ({ level, mask })
 
-// المصفوفة مطابقة لعقد الباك اند (مرجعية API — الأدوار المسموحة لكل endpoint)
+// مصفوفة التذاكر المعتمدة بعد قرار المالك: super_admin/admin/support_agent معالجة كاملة
+// (رد/إسناد/إغلاق/إعادة فتح)، clinical_supervisor قراءة فقط وبلا هوية مقدّم البلاغ.
+// بقية المصفوفة مطابقة لعقد الباك اند (مرجعية API — الأدوار المسموحة لكل endpoint)
 // مع قناع الـPDF للحقول المخفية (مثل هوية المريض للمشرف) على مستوى الواجهة.
 export const MATRIX: Matrix = {
   super_admin: {
@@ -42,7 +44,7 @@ export const MATRIX: Matrix = {
     therapists: m('read'),
     payments: m('full'), withdrawals: m('full'), programs: m('read'), packages: m('full'), 'doc-requests': m('full'),
     'red-flags': m('limited', 'alert'), reports: m('limited', 'ops'),
-    audit: m('read'), tickets: m('read'), faqs: m('full'), users: m('full'),
+    audit: m('read'), tickets: m('full'), faqs: m('full'), users: m('full'),
     'therapist-switches': m('full'),
   },
   clinical_supervisor: {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
 import { assignTicket, getTicket, listEmergencyResources, listTickets, replyTicket, setTicketStatus } from '../services/data'
+import { API_MOCK } from '../api/client'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Btn, Card, DataState, PageHeader, SearchBar, Table } from '../components/ui'
 import Icon from '../components/Icon'
@@ -54,7 +55,10 @@ function TicketDetail({ id, canProcess, userId, onChanged, onClose }: {
               ))}
               {ticket.replies?.length === 0 && <li className="text-[13px] text-[#657381]">لا توجد ردود بعد.</li>}
             </ol>
-            {!open && <p className="text-[13px] text-[#657381]">التذكرة مغلقة: لا يمكن إضافة ردود جديدة.</p>}
+            {!open && <p className="text-[13px] text-[#657381]">التذكرة مغلقة: لا يمكن إضافة ردود جديدة. {canProcess ? 'يمكن إعادة فتحها عند الحاجة.' : ''}</p>}
+            {canProcess && !open && (
+              <Btn tone="outline" disabled={busy} onClick={() => void act(() => setTicketStatus(id, 'open'), 'تعذّرت إعادة فتح التذكرة.')}>إعادة فتح التذكرة</Btn>
+            )}
             {canProcess && open && (
               <div className="space-y-2">
                 <textarea aria-label="نص الرد" value={body} onChange={event => setBody(event.target.value)} rows={3} maxLength={2000}
@@ -96,7 +100,12 @@ export default function Tickets() {
     setClosed((c) => ({ ...c, [id]: true }))
     try {
       await setTicketStatus(id, 'closed')
+      // The flag is only optimistic against the real backend: once its state is
+      // reloaded it is the source of truth, so reopening from the detail view can
+      // never be masked by a stale override. Demo mode has no persistent backend,
+      // so there the flag itself is what keeps the ticket visibly closed.
       await reload()
+      if (!API_MOCK) setClosed((c) => ({ ...c, [id]: false }))
     } catch (e: unknown) {
       setClosed((c) => ({ ...c, [id]: false }))
       setErr(e instanceof Error && e.message ? e.message : 'تعذّر إغلاق التذكرة.')

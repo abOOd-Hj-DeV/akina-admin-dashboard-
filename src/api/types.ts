@@ -228,7 +228,7 @@ export interface ApiSupportTicket {
   assigned_to: string | null
   created_at: string
   updated_at: string
-  user?: { id: string; name: string; role?: ApiRole } | null
+  user?: { id: string; name?: string | null; email?: string | null; whatsapp_number?: string | null; role?: ApiRole } | null
   /** SupportService::replyToArray — تُعاد في مسار التفاصيل فقط */
   replies?: { id: string; user_id: string; from_staff: boolean; author_name: string | null; body: string; created_at: string }[] | null
 }
