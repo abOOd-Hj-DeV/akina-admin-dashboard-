@@ -64,6 +64,8 @@ export interface ApiAdminPatient {
   joined_at: string
   safety_flag: boolean
   compliance_level: 'high' | 'medium' | 'low' | null
+  compliance_score?: number | null
+  compliance_computed_at?: string | null
   therapist: { id: string; full_name: string } | null
   upcoming_sessions_count: number
 }

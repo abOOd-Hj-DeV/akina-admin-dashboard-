@@ -59,6 +59,9 @@ export const adminApi = {
 
   financeSummary: (period: ReportPeriod = {}) =>
     api.get<{ data: ApiFinanceSummary }>(`/api/v1/admin/finance/summary${periodQuery(period)}`),
+  exportFinanceCsv: (period: ReportPeriod = {}) => api.getBlob(`/api/v1/admin/reports/finance/export${periodQuery(period)}`),
+  exportClinicalCsv: (period: ReportPeriod = {}) => api.getBlob(`/api/v1/admin/reports/clinical/export${periodQuery(period)}`),
+  exportAuditCsv: (f: { action?: string; from?: string; to?: string } = {}) => api.getBlob(`/api/v1/admin/audit/export${qs(f)}`),
   // مؤشرات سريرية مجمّعة — super_admin, clinical_supervisor
   clinicalReport: (period: ReportPeriod = {}) =>
     api.get<{ data: ApiClinicalReport }>(`/api/v1/admin/reports/clinical${periodQuery(period)}`),
