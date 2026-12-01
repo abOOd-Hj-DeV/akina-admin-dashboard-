@@ -346,6 +346,7 @@ export interface ApiProgram {
   modules?: ApiProgramModule[]
   created_at?: string
   updated_at?: string
+  archived_at?: string | null
 }
 
 /** PackageService::toArray(admin=true) — كتالوج الباقات الإداري */

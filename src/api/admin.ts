@@ -85,7 +85,10 @@ export const adminApi = {
     api.post<{ message: string; program: ApiProgram }>('/api/v1/admin/programs', body, true),
   updateProgram: (id: string, body: Partial<{ name: string; description: string; is_core: boolean }>) =>
     api.put<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}`, body),
-  deleteProgram: (id: string) => api.del(`/api/v1/admin/programs/${id}`),
+  archiveProgram: (id: string) =>
+    api.post<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}/archive`, {}),
+  unarchiveProgram: (id: string) =>
+    api.post<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}/unarchive`, {}),
   createProgramModule: (programId: string, body: { title: string; description: string; content_type: 'text' | 'video'; body?: string }) =>
     api.post<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules`, body, true),
   updateProgramModule: (programId: string, moduleId: string, body: Partial<{ title: string; description: string; body: string }>) =>

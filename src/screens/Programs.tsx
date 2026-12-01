@@ -41,6 +41,8 @@ export default function Programs() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [confirmArchive, setConfirmArchive] = useState<ApiProgram | null>(null)
+  const [archivedSession, setArchivedSession] = useState<ApiProgram[]>([])
 
   const run = async (action: () => Promise<unknown>, done: string, after?: () => void) => {
     if (saving) return
@@ -98,6 +100,21 @@ export default function Programs() {
       () => setNewModule(emptyModule),
     )
   }
+  const archive = (p: ApiProgram) => {
+    void run(
+      () => adminApi.archiveProgram(p.id),
+      'تمت أرشفة البرنامج. لم يعد يظهر في الاختيارات الجديدة، وبقي سجل المرضى الحالي مقروءاً.',
+      () => { setConfirmArchive(null); setArchivedSession(rows => [...rows.filter(row => row.id !== p.id), p]); setPanel(panel => panel?.id === p.id ? null : panel) },
+    )
+  }
+  const unarchive = (p: ApiProgram) => {
+    void run(
+      () => adminApi.unarchiveProgram(p.id),
+      'تمت استعادة البرنامج من الأرشيف.',
+      () => setArchivedSession(rows => rows.filter(row => row.id !== p.id)),
+    )
+  }
+
   const saveModule = (p: ApiProgram, m: ApiProgramModule) => {
     const d = moduleDraft(m)
     if (!d.title.trim() || !d.description.trim()) return setErr('عنوان الوحدة ووصفها مطلوبان.')
@@ -117,6 +134,12 @@ export default function Programs() {
       />
       {notice && <p role="status" className="mb-3 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-[13px] text-green-800">{notice}</p>}
       {err && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-700">{err}</p>}
+      {canWrite && archivedSession.filter(a => !programs.some(p => p.id === a.id)).map(a => (
+        <div key={a.id} className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-[13px] text-amber-800">
+          <span>أُرشف «{a.name}» في هذه الجلسة. لا يوفر الخادم قائمة للبرامج المؤرشفة بعد التحديث، لذلك تتوفر الاستعادة هنا فقط للبرنامج الذي أرشفته للتو.</span>
+          <Btn tone="outline" disabled={saving} className="px-3 py-1.5 text-[12px]" onClick={() => unarchive(a)}>استعادة من الأرشيف</Btn>
+        </div>
+      ))}
       {canWrite && creating && (
         <Card className="mb-4 space-y-3">
           <input aria-label="اسم البرنامج" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} placeholder="اسم البرنامج" maxLength={120} className={field} />
@@ -152,9 +175,7 @@ export default function Programs() {
                   {canWrite && (
                     <>
                       <Btn tone="outline" className="px-3 py-1.5 text-[12px]" onClick={() => toggle(p, 'edit')}>تحرير</Btn>
-                      <span title="لا توجد سياسة أرشفة معتمدة في الخادم؛ الخيار معطّل ولا يستدعي الحذف.">
-                        <Btn tone="ghost" disabled className="px-3 py-1.5 text-[12px] text-[#657381]">أرشفة (غير متاحة)</Btn>
-                      </span>
+                      <Btn tone="danger-soft" disabled={saving} className="px-3 py-1.5 text-[12px]" onClick={() => setConfirmArchive(p)}>أرشفة</Btn>
                     </>
                   )}
                 </div>
@@ -206,6 +227,18 @@ export default function Programs() {
           )
         })}
       </div>
+      {confirmArchive && (
+        <div role="dialog" aria-modal="true" aria-label="تأكيد أرشفة البرنامج" ref={node => { const btns = node?.querySelectorAll<HTMLElement>('button'); btns?.[btns.length - 1]?.focus() }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <Card className="max-w-lg space-y-4">
+            <h2 className="text-[18px] font-bold">تأكيد أرشفة «{confirmArchive.name}»</h2>
+            <p className="text-[14px] leading-7 text-[#657381]">هذه ليست عملية حذف. سيختفي البرنامج من القوائم والاختيارات الجديدة وفق قواعد الخادم، وسيبقى تقدم المرضى الحاليين مقروءاً. يمكن استعادته بمعرّفه أثناء هذه الجلسة.</p>
+            <div className="flex gap-2">
+              <Btn tone="danger-soft" disabled={saving} onClick={() => archive(confirmArchive)}>تأكيد الأرشفة</Btn>
+              <Btn tone="ghost" disabled={saving} onClick={() => setConfirmArchive(null)}>إلغاء</Btn>
+            </div>
+          </Card>
+        </div>
+      )}
     </>
   )
 }
