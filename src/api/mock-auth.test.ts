@@ -40,3 +40,21 @@ it('يرفض الديمو رمز OTP خاطئاً بنفس شكل خطأ الـA
     code: 'otp_invalid',
   })
 })
+
+it('ينجو تحديث جلسة الديمو من إعادة تحميل الصفحة', async () => {
+  const first = await import('./auth')
+  const challenge = await first.loginApi('+963900000001', 'Demo123456')
+  if (!('requires_2fa' in challenge)) throw new Error('expected 2fa challenge')
+  await first.verifyLogin2faApi('+963900000001', '123456', challenge.login_challenge)
+
+  vi.resetModules()
+  const second = await import('./auth')
+  await expect(second.restoreSessionApi()).resolves.toMatchObject({ role: 'super_admin' })
+})
+
+it('يفعّل الديمو الحساب برمز ثماني الخانات كما يفرضه نموذج التفعيل', async () => {
+  const { activateApi } = await import('./auth')
+  await expect(activateApi('+963900000099', 'DEMO1234', 'Password123', 'Password123')).resolves.toMatchObject({
+    user: { whatsapp_number: '+963900000099' },
+  })
+})
