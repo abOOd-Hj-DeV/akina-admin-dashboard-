@@ -148,4 +148,23 @@ describe('paginated dashboard data', () => {
     api.audit.mockResolvedValueOnce({ data: [entry('one')], pagination: { current_page: 1, last_page: 9, total: 210 } })
     await expect(listAuditPage({ action: '', from: '', to: '', page: 3, snapshot: 'snap-1' })).rejects.toThrow('ترقيم صفحات غير صالح')
   })
+
+  it('يعرض خطأ وتحميلاً وفراغاً من طبقة الديمو دون أي تفريع في الشاشة', async () => {
+    vi.stubEnv('VITE_API_MOCK', 'true')
+    const { listPatientsPage, setDemoScenario } = await import('./data')
+    const query = { search: '', status: '' as const, compliance: '' as const, unassigned: false, page: 1 }
+
+    setDemoScenario('empty')
+    expect((await listPatientsPage(query)).rows).toEqual([])
+
+    setDemoScenario('error')
+    await expect(listPatientsPage(query)).rejects.toMatchObject({ status: 500 })
+
+    setDemoScenario('loading')
+    let settled = false
+    void listPatientsPage(query).then(() => { settled = true }, () => { settled = true })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(settled).toBe(false)
+  })
+
 })

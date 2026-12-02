@@ -4,7 +4,6 @@ import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
 import { getPatient, listRedFlags } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
-import { API_MOCK } from '../api/client'
 import { Badge, Btn, Card, DataState, PageHeader, ProgressBar } from '../components/ui'
 import Icon from '../components/Icon'
 import { formatAdminDate } from '../lib/format-date'
@@ -14,18 +13,6 @@ import { redFlagPriority } from '../lib/red-flag-label'
 const TABS = ['بيانات الحساب', 'المعالج والبرنامج', 'التقدم العلاجي', 'سجل المزاج', 'الجلسات', 'التحذيرات', 'المستندات']
 /** تبويبات سريرية — مخفية عن Admin */
 const CLINICAL_TABS = new Set(['التقدم العلاجي', 'سجل المزاج', 'الجلسات', 'التحذيرات'])
-
-const moodLog = [
-  { day: 'اليوم', score: 4, note: 'توتر متوسط' },
-  { day: 'أمس', score: 3, note: 'قلق قبل الجلسة' },
-  { day: 'قبل يومين', score: 5, note: 'مستقر' },
-  { day: 'قبل 3 أيام', score: 2, note: 'انخفاض حاد — تنبيه تلقائي' },
-]
-const sessions = [
-  { n: 'الجلسة 5', date: '2025-11-16', status: 'مكتملة', notes: 'تمت مراجعة الواجب وخطة الأسبوع' },
-  { n: 'الجلسة 4', date: '2025-11-09', status: 'مكتملة', notes: 'تقنية التنفس + إعادة هيكلة' },
-  { n: 'الجلسة 6', date: '2025-11-23', status: 'مجدولة', notes: '—' },
-]
 
 export default function PatientProfile() {
   const { role } = useAuth()
@@ -119,42 +106,24 @@ export default function PatientProfile() {
           {tabs[tab] === 'المعالج والبرنامج' && (
             <div className="grid grid-cols-2 gap-4 text-[14px] md:grid-cols-4">
               <Field k="المعالج الحالي" v={p.therapistName === null ? 'لا يوجد معالج معيّن' : p.therapistName ?? 'اسم المعالج غير متاح'} />
-              {API_MOCK && <Field k="البرنامج" v="برنامج إدارة القلق العام" />}
-              {API_MOCK && <Field k="الوحدة الحالية" v="الوحدة 3 — إدارة الأفكار" />}
-              {API_MOCK && <Field k="الجلسة القادمة" v={formatAdminDate("2025-11-23")} />}
             </div>
           )}
           {tabs[tab] === 'التقدم العلاجي' && (
             <div className="space-y-3">
               <div className="text-[14px]">إجمالي التقدم: <ProgressBar value={p.progress} /></div>
-              {API_MOCK
-                ? <div className="text-[14px] text-[#657381]">الوحدات المكتملة: 3 من 8 — آخر تقييم: PHQ-9 = 12 (تحسّن طفيف)</div>
-                : <div className="text-[14px] text-[#657381]">لا تتوفر بيانات تقدم علاجي عبر الواجهة الإدارية.</div>}
+              <div className="text-[14px] text-[#657381]">لا تتوفر بيانات تقدم علاجي عبر الواجهة الإدارية.</div>
             </div>
           )}
           {tabs[tab] === 'سجل المزاج' && (
             <div className="space-y-2">
-              {!API_MOCK && <p className="text-[14px] text-[#657381]">سجل المزاج متاح في السجل السريري للمريض، وليس عبر الواجهة الإدارية.</p>}
-              {API_MOCK && moodLog.map((m) => (
-                <div key={m.day} className="flex items-center gap-4 rounded-xl bg-[#f7f7f7] px-4 py-3">
-                  <span className="w-20 text-[12px] text-[#657381]">{m.day}</span>
-                  <span className={`text-[18px] font-bold ${m.score <= 2 ? 'text-[#fd4438]' : 'text-[#135e66]'}`}>{m.score}/10</span>
-                  <span className="text-[14px] text-[#657381]">{m.note}</span>
-                </div>
-              ))}
+              <p className="text-[14px] text-[#657381]">سجل المزاج متاح في السجل السريري للمريض، وليس عبر الواجهة الإدارية.</p>
+
             </div>
           )}
           {tabs[tab] === 'الجلسات' && (
             <div className="space-y-2">
-              {!API_MOCK && <p className="text-[14px] text-[#657381]">لا تتوفر جلسات المريض عبر الواجهة الإدارية.</p>}
-              {API_MOCK && sessions.map((s) => (
-                <div key={s.n} className="flex items-center gap-4 rounded-xl bg-[#f7f7f7] px-4 py-3">
-                  <span className="font-bold text-[#0a0a0a]">{s.n}</span>
-                  <span className="text-[12px] text-[#657381]">{formatAdminDate(s.date)}</span>
-                  <Badge tone={s.status === 'مكتملة' ? 'green' : 'blue'}>{s.status}</Badge>
-                  <span className="flex-1 text-[14px] text-[#657381]">{s.notes}</span>
-                </div>
-              ))}
+              <p className="text-[14px] text-[#657381]">لا تتوفر جلسات المريض عبر الواجهة الإدارية.</p>
+
             </div>
           )}
           {tabs[tab] === 'التحذيرات' && (
@@ -176,13 +145,8 @@ export default function PatientProfile() {
           )}
           {tabs[tab] === 'المستندات' && (
             <div className="space-y-2">
-              {!API_MOCK && <p className="text-[14px] text-[#657381]">لا توجد مستندات مرفوعة لهذا المريض.</p>}
-              {API_MOCK && ['إيصال التحويل البنكي.pdf', 'نموذج الموافقة الموقّع.pdf'].map((d) => (
-                <div key={d} className="flex items-center gap-3 rounded-xl bg-[#f7f7f7] px-4 py-3 text-[14px]">
-                  <Icon name="doc" size={18} className="text-[#135e66]" /> {d}
-                  <Btn tone="ghost" className="ms-auto px-3 py-1.5 text-[12px]">عرض</Btn>
-                </div>
-              ))}
+              <p className="text-[14px] text-[#657381]">لا توجد مستندات مرفوعة لهذا المريض.</p>
+
             </div>
           )}
         </div>

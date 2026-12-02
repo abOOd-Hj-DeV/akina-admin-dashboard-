@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode, useRef } from 'react'
 import type { Role } from '../types'
 import { loginApi, logoutAllApi, logoutApi, resendLogin2faApi, restoreSessionApi, verifyLogin2faApi } from '../api/auth'
-import { API_MOCK, assertSession, tokenStore, type Recovery } from '../api/client'
+import { assertSession, tokenStore, type Recovery } from '../api/client'
 import type { ApiRole, ApiUser, AuthResponse } from '../api/types'
 
 const ADMIN_ROLES = new Set<ApiRole>([
@@ -18,8 +18,6 @@ interface AuthState {
   recovery: Recovery | null
   retryRestore: () => void
   restartLogin: () => void
-  /** دخول تجريبي (وضع الـmock) */
-  login: (role: Role) => void
   /** دخول حقيقي عبر /api/v1/auth/login — يقبل أدوار الإدارة فقط؛ يرجع '2fa' إذا أُرسل رمز تحقق */
   apiLogin: (whatsapp: string, password: string) => Promise<Role | '2fa'>
   /** الخطوة الثانية: رمز واتساب عبر /api/v1/auth/login/2fa */
@@ -32,7 +30,7 @@ interface AuthState {
 }
 
 const Ctx = createContext<AuthState>({
-  role: null, userId: null, userName: null, ready: true, login: () => {}, apiLogin: async () => 'admin', apiVerify2fa: async () => 'admin',
+  role: null, userId: null, userName: null, ready: true, apiLogin: async () => 'admin', apiVerify2fa: async () => 'admin',
   apiResend2fa: async () => {}, logout: () => {}, logoutAll: async () => {},
   recovery: null, retryRestore: () => {}, restartLogin: () => {},
 })
@@ -44,10 +42,10 @@ const clearSessionKeys = () => {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   // الوضع الحي: الدور يُستعاد من الخادم فقط (لا نثق بقيمة مخزّنة بدون توكن)
-  const [role, setRole] = useState<Role | null>(() => (API_MOCK ? (sessionStorage.getItem('sakina-role') as Role) || null : null))
-  const [userName, setUserName] = useState<string | null>(() => (API_MOCK ? sessionStorage.getItem('sakina-user-name') : null))
+  const [role, setRole] = useState<Role | null>(null)
+  const [userName, setUserName] = useState<string | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
-  const [ready, setReady] = useState<boolean>(() => API_MOCK || !tokenStore.getRefresh())
+  const [ready, setReady] = useState<boolean>(() => !tokenStore.getRefresh())
   const [recovery, setRecovery] = useState<Recovery | null>(null)
   const challengeRef = useRef<string | null>(null)
 
@@ -96,7 +94,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    if (API_MOCK) return
     if (!tokenStore.getRefresh()) { clearSessionKeys(); return }
     let live = true
     startRestore(() => live)
@@ -126,14 +123,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('online', onOnline)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recovery])
-
-  const login = (r: Role) => {
-    sessionStorage.setItem('sakina-role', r)
-    sessionStorage.removeItem('sakina-user-name')
-    setUserName(null)
-    setUserId(null)
-    setRole(r)
-  }
 
   const finishLogin = (res: AuthResponse): Role => applyUser(res.user)
 
@@ -186,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Ctx.Provider value={{ role, userId, userName, ready, recovery, retryRestore: () => startRestore(), restartLogin, login, apiLogin, apiVerify2fa, apiResend2fa, logout, logoutAll }}>
+    <Ctx.Provider value={{ role, userId, userName, ready, recovery, retryRestore: () => startRestore(), restartLogin, apiLogin, apiVerify2fa, apiResend2fa, logout, logoutAll }}>
       {children}
     </Ctx.Provider>
   )

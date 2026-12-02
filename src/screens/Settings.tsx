@@ -1,5 +1,4 @@
 import { Btn, Card, PageHeader } from '../components/ui'
-import { API_MOCK } from '../api/client'
 
 const SECTIONS = [
   {
@@ -38,7 +37,7 @@ export default function Settings() {
             <div className="divide-y divide-[#eff0f0]">
               {s.rows.map(([k, v]) => (
                 /* في الوضع الحي لا نعرض رقم حساب بنكي غير مضبوط من الخادم */
-                (s.title === 'مكاتب الحوالات' && !API_MOCK && v.includes('IBAN')) ? (
+                (s.title === 'مكاتب الحوالات' && v.includes('IBAN')) ? (
                   <div key={k} className="flex items-center justify-between gap-4 py-2.5 text-[14px]">
                     <span className="font-medium text-[#657381]">{k}</span>
                     <span className="text-left text-[#657381]">لم يُضبط بعد</span>

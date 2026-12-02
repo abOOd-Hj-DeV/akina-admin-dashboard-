@@ -1,0 +1,143 @@
+import type { ApiRole, ApiUser } from './types'
+
+type MockUser = ApiUser & { password: string }
+type Challenge = { whatsapp: string; expires_at: string }
+
+const now = () => new Date()
+const iso = (date: Date) => date.toISOString()
+const token = (prefix: string) => `${prefix}-${crypto.randomUUID().replaceAll('-', '')}`
+
+const users: MockUser[] = [
+  ['super_admin', 'مدير المنصة التجريبي', '+963900000001'],
+  ['admin', 'المدير التشغيلي التجريبي', '+963900000002'],
+  ['clinical_supervisor', 'المشرف السريري التجريبي', '+963900000003'],
+  ['finance_partner', 'الشريك المالي التجريبي', '+963900000004'],
+  ['support_agent', 'موظف الدعم التجريبي', '+963900000005'],
+  ['content_manager', 'مدير المحتوى التجريبي', '+963900000006'],
+].map(([role, name, whatsapp_number], index) => ({
+  id: `demo-admin-${index + 1}`,
+  name: String(name),
+  email: `${String(role).replaceAll('_', '.')}@demo.sakina.test`,
+  role: role as ApiRole,
+  whatsapp_number: String(whatsapp_number),
+  password: 'Demo123456',
+  is_active: true,
+  last_login: null,
+  created_at: '2026-01-01T00:00:00Z',
+}))
+
+const sessions = new Map<string, { user: MockUser; refresh: string }>()
+const challenges = new Map<string, Challenge>()
+let currentOtp = '123456'
+
+const json = (body: unknown, status = 200) => Response.json(body, { status })
+const error = (status: number, message: string, errors: Record<string, string[]> = {}, code?: string) =>
+  json({ message, errors, ...(code ? { code } : {}), meta: {} }, status)
+const publicUser = (user: MockUser): ApiUser => {
+  const { password: _password, ...safe } = user
+  return { ...safe, last_login: iso(now()) }
+}
+const authPayload = (user: MockUser) => {
+  const access = token('demo-access')
+  const refresh = token('demo-refresh')
+  sessions.set(access, { user, refresh })
+  const issued = now()
+  return {
+    message: 'Login successful.',
+    user: publicUser(user),
+    access_token: access,
+    token_type: 'Bearer' as const,
+    expires_at: iso(new Date(issued.getTime() + 2 * 60 * 60 * 1000)),
+    refresh_token: refresh,
+    refresh_expires_at: iso(new Date(issued.getTime() + 15 * 24 * 60 * 60 * 1000)),
+  }
+}
+const byWhatsapp = (value: unknown) => users.find(user => user.whatsapp_number === String(value ?? '').trim())
+const bearer = (authorization: string | null) => authorization?.replace(/^Bearer\s+/i, '') ?? ''
+
+export function resetMockAuth() {
+  sessions.clear()
+  challenges.clear()
+  currentOtp = '123456'
+}
+
+/** نقل HTTP وهمي لعقد /api/v1/auth فقط؛ الواجهة لا تعرف أن المصدر محلي. */
+export async function mockAuthFetch(path: string, method: string, payload: unknown, authorization: string | null): Promise<Response> {
+  const body = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+  const user = byWhatsapp(body.whatsapp_number)
+
+  if (path === '/api/v1/auth/login' && method === 'POST') {
+    if (!user || !user.is_active) return error(422, 'The supplied credentials are invalid.', { whatsapp_number: ['The supplied credentials are invalid.'] }, 'credentials_invalid')
+    if (body.password !== user.password) return error(422, 'The supplied credentials are invalid.', { password: ['The supplied credentials are invalid.'] }, 'credentials_invalid')
+    const challenge = token('demo-challenge')
+    challenges.set(challenge, { whatsapp: user.whatsapp_number, expires_at: iso(new Date(Date.now() + 10 * 60 * 1000)) })
+    return json({
+      requires_2fa: true,
+      message: 'A verification code has been sent.',
+      login_challenge: challenge,
+      challenge_expires_at: iso(new Date(Date.now() + 10 * 60 * 1000)),
+      request_reference: challenge.slice(0, 12),
+    })
+  }
+
+  if (path === '/api/v1/auth/login/2fa' && method === 'POST') {
+    const challenge = challenges.get(String(body.login_challenge ?? ''))
+    if (!challenge || challenge.whatsapp !== user?.whatsapp_number) {
+      return error(422, 'This login challenge is no longer available.', { login_challenge: ['This login challenge is no longer available.'] }, 'otp_exhausted')
+    }
+    if (String(body.otp ?? '') !== currentOtp) {
+      return error(422, 'The verification code is invalid.', { otp: ['The verification code is invalid.'] }, 'otp_invalid')
+    }
+    challenges.delete(String(body.login_challenge ?? ''))
+    return json(authPayload(user))
+  }
+
+  if (path === '/api/v1/auth/login/2fa/resend' && method === 'POST') {
+    const challenge = challenges.get(String(body.login_challenge ?? ''))
+    if (!challenge) return error(422, 'This login challenge is no longer available.', { login_challenge: ['This login challenge is no longer available.'] }, 'otp_exhausted')
+    return json({ message: 'A new verification code has been sent.' })
+  }
+
+  if (path === '/api/v1/auth/refresh' && method === 'POST') {
+    const session = [...sessions.values()].find(value => value.refresh === body.refresh_token)
+    if (!session) return error(401, 'This session cannot be renewed. Sign in again.', { refresh_token: ['This session cannot be renewed. Sign in again.'] })
+    sessions.delete([...sessions.entries()].find(([, value]) => value.refresh === body.refresh_token)![0])
+    return json(authPayload(session.user))
+  }
+
+  if (path === '/api/v1/auth/user' && method === 'GET') {
+    const session = sessions.get(bearer(authorization))
+    if (!session) return error(401, 'Unauthenticated.')
+    return json({ user: publicUser(session.user) })
+  }
+
+  if ((path === '/api/v1/auth/logout' || path === '/api/v1/auth/logout-all') && method === 'POST') {
+    sessions.delete(bearer(authorization))
+    return json({ message: 'Logged out successfully.' })
+  }
+
+  if (path === '/api/v1/auth/user/password' && method === 'PUT') {
+    const session = sessions.get(bearer(authorization))
+    if (!session) return error(401, 'Unauthenticated.')
+    if (body.current_password !== session.user.password) return error(422, 'كلمة المرور الحالية غير صحيحة.', { current_password: ['كلمة المرور الحالية غير صحيحة.'] })
+    if (!body.password || body.password !== body.password_confirmation) return error(422, 'تأكيد كلمة المرور غير مطابق.', { password: ['تأكيد كلمة المرور غير مطابق.'] })
+    session.user.password = String(body.password)
+    return json({ message: 'Password changed successfully.' })
+  }
+
+  if (path === '/api/v1/auth/forgot-password' && method === 'POST') {
+    return json({ message: 'If the account exists, a reset code has been sent.' })
+  }
+
+  if (path === '/api/v1/auth/reset-password' && method === 'POST') {
+    if (!user || String(body.otp ?? '') !== currentOtp) return error(422, 'The verification code is invalid.', { otp: ['The verification code is invalid.'] }, 'otp_invalid')
+    user.password = String(body.password ?? user.password)
+    return json({ message: 'Password reset successfully.' })
+  }
+
+  if (path === '/api/v1/auth/activate' && method === 'POST') {
+    return error(404, 'No invitation is available for these demo credentials.')
+  }
+
+  return error(404, 'The requested demo auth endpoint was not found.')
+}

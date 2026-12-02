@@ -2,19 +2,10 @@ import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
 import { activityFeed, countOpenRedFlags, getFinanceSummary, getOverview, listDocRequests, listPayments, listTickets } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
-import { API_MOCK } from '../api/client'
 import { Badge, Card, DataState, DataValue, PageHeader, StatCard } from '../components/ui'
 import Icon from '../components/Icon'
 import { Link } from 'react-router-dom'
 import { formatAdminDate } from '../lib/format-date'
-
-/** مؤشرات وضع العرض التجريبي فقط — في الوضع الحي تُجلب من /admin/overview */
-const DEMO_KPIS = [
-  { icon: <Icon name="users" size={22} />, label: 'المرضى النشطين', value: '247', sub: '+12% من الشهر الماضي' },
-  { icon: <Icon name="stetho" size={22} />, label: 'المعالجون', value: '32', sub: '24 نشط، 8 قيد المراجعة' },
-  { icon: <Icon name="money" size={22} />, label: 'الإيرادات (شهري)', value: '42,580', sub: '+8% من الشهر الماضي' },
-  { icon: <Icon name="calendar" size={22} />, label: 'الجلسات (هذا الشهر)', value: '1,284', sub: 'متوسط جلسة 64 دقيقة' },
-]
 
 /** ما يظهر لكل دور في لوحة التحكم حسب الـPDF */
 const SHOW: Record<string, { kpis: number[]; queues: string[]; feed: boolean }> = {
@@ -66,7 +57,7 @@ export default function Dashboard() {
   const canOverview = role === 'super_admin' || role === 'admin'
   const overviewState = useAsync(canOverview ? getOverview : () => Promise.resolve(null), [role])
   const { data: overview } = overviewState
-  const needsPaymentList = (API_MOCK || !canOverview) && view.queues.includes('money')
+  const needsPaymentList = !canOverview && view.queues.includes('money')
   const paymentState = useAsync(needsPaymentList ? listPayments : empty, [role, needsPaymentList])
   const payments = paymentState.data ?? []
   const redFlagAccess = role ? access(role, 'red-flags') : { level: 'denied' as const }
@@ -83,9 +74,7 @@ export default function Dashboard() {
   const feedState = useAsync(view.feed ? activityFeed : empty, [role])
   const feed = feedState.data ?? []
 
-  const kpis = API_MOCK
-    ? DEMO_KPIS
-    : [
+  const kpis = [
         { icon: <Icon name="users" size={22} />, label: 'المرضى النشطين', value: overview ? String(overview.patients.total) : '—', sub: overview ? `${overview.patients.with_therapist} مرتبط بمعالج` : '' },
         { icon: <Icon name="stetho" size={22} />, label: 'المعالجون', value: overview ? String(Object.values(overview.therapists.by_approval).reduce((a, b) => a + b, 0)) : '—', sub: overview ? `${overview.therapists.by_approval.pending ?? 0} قيد المراجعة` : '' },
         { icon: <Icon name="money" size={22} />, label: 'مدفوعات قيد المراجعة', value: overview?.billing.pending_payments_amount ?? '—', sub: overview ? `${overview.billing.pending_payments} حوالة` : '' },
@@ -95,9 +84,9 @@ export default function Dashboard() {
   const QUEUES = [
     {
       icon: 'receipt', label: 'حوالات جديدة',
-      count: !API_MOCK && canOverview && overview ? overview.billing.pending_payments : payments.filter((p) => p.status !== 'تمت الموافقة' && p.status !== 'مرفوض').length,
-      loading: !API_MOCK && canOverview ? overviewState.loading : paymentState.loading,
-      error: !API_MOCK && canOverview ? overviewState.error : paymentState.error,
+      count: canOverview && overview ? overview.billing.pending_payments : payments.filter((p) => p.status !== 'تمت الموافقة' && p.status !== 'مرفوض').length,
+      loading: canOverview ? overviewState.loading : paymentState.loading,
+      error: canOverview ? overviewState.error : paymentState.error,
       sub: 'تحتاج مراجعة وموافقة', to: '/payments', badge: 'amber' as const, kind: 'money',
     },
     {
@@ -123,23 +112,21 @@ export default function Dashboard() {
     <>
       <PageHeader
         title="لوحة التحكم"
-        sub={API_MOCK
-          ? 'عرض تجريبي'
-          : overview
-            ? formatAdminDate(overview.generated_at)
-            : overviewState.loading
-              ? 'جارٍ التحميل…'
-              : overviewState.error
-                ? 'تعذّر التحميل'
-                : '—'}
+        sub={overview
+          ? formatAdminDate(overview.generated_at)
+          : overviewState.loading
+            ? 'جارٍ التحميل…'
+            : overviewState.error
+              ? 'تعذّر التحميل'
+              : '—'}
       />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {view.kpis.map((i) => (
           <StatCard
             key={kpis[i].label}
             {...kpis[i]}
-            loading={!API_MOCK && overviewState.loading}
-            error={!API_MOCK ? overviewState.error : null}
+            loading={overviewState.loading}
+            error={overviewState.error}
           />
         ))}
       </div>

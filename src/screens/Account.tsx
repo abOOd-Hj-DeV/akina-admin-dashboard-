@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { API_MOCK } from '../api/client'
 import { changePasswordApi } from '../api/auth'
 import { describeAuthError } from '../api/errors'
 import { PASSWORD_MISMATCH_MSG, passwordError } from '../lib/password'
@@ -36,7 +35,7 @@ export default function Account() {
     if (!ok) return
     setBusy(true)
     try {
-      if (!API_MOCK) await changePasswordApi(current, pw, pw2)
+      await changePasswordApi(current, pw, pw2)
       setCurrent(''); setPw(''); setPw2('')
       setDone('تم تغيير كلمة المرور، وأُنهيت الجلسات على الأجهزة الأخرى.')
     } catch (e) {
@@ -92,7 +91,7 @@ export default function Account() {
           <h3 className="mb-2 text-[16px] font-bold text-[#0a0a0a]">الجلسات</h3>
           <p className="mb-4 text-[14px] text-[#657381]">إن فقدت جهازاً أو شككت بدخول غير مصرّح، أنهِ كل الجلسات النشطة على كل الأجهزة.</p>
           {allErr && <p role="alert" className="mb-3 rounded-xl bg-red-50 px-4 py-2 text-[12px] font-medium text-[#fd4438]">{allErr}</p>}
-          <Btn tone="danger-soft" disabled={allBusy || API_MOCK} onClick={() => void signOutAll()}>تسجيل الخروج من كل الأجهزة</Btn>
+          <Btn tone="danger-soft" disabled={allBusy} onClick={() => void signOutAll()}>تسجيل الخروج من كل الأجهزة</Btn>
         </Card>
       </div>
     </>

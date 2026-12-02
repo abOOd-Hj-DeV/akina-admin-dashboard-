@@ -43,9 +43,14 @@ describe('الشاشات', () => {
     expect(html).toContain('جارٍ استعادة الجلسة')
     expect(html).not.toContain('رمز الدولة')
   })
-  it('وضع العرض التجريبي لا يعرض استعادة كلمة المرور الحقيقية', async () => {
+  it('وضع العرض التجريبي يعرض شاشة الدخول نفسها مع مصدر بيانات بديل فقط', async () => {
+    const live = await render(() => import('./Login'))
+    vi.resetModules()
     vi.stubEnv('VITE_API_MOCK', 'true')
-    expect(await render(() => import('./Login'))).not.toContain('/forgot-password')
+    const demo = await render(() => import('./Login'))
+    expect(demo).toBe(live)
+    expect(demo).toContain('/forgot-password')
+    expect(demo).not.toContain('الدخول التجريبي حسب الدور')
   })
   it('استعادة كلمة المرور: تبدأ بحقل الرقم (سوريا افتراضياً)', async () => {
     const html = await render(() => import('./ForgotPassword'))

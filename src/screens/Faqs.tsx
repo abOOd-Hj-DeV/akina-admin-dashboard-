@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { API_MOCK } from '../api/client'
-import { adminApi } from '../api/admin'
 import type { ApiFaq } from '../api/types'
-import { listFaqs } from '../services/data'
+import { createFaq, listFaqs, updateFaq } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Btn, Card, DataState, PageHeader } from '../components/ui'
 import Icon from '../components/Icon'
@@ -28,7 +26,7 @@ export default function Faqs() {
     if (busy) return
     setBusy(true); setErr(null)
     try {
-      if (!API_MOCK) await action()
+      await action()
       if (closeDraft) setDraft(null)
       await reload()
     } catch (e) { setErr(e instanceof Error && e.message ? e.message : failure) }
@@ -38,12 +36,12 @@ export default function Faqs() {
     if (!draft || !draft.question.trim() || !draft.answer.trim()) return
     const body = { question: draft.question.trim(), answer: draft.answer.trim(), is_published: draft.is_published }
     const { id } = draft
-    void run(() => id ? adminApi.updateFaq(id, body) : adminApi.createFaq(body), 'تعذّر حفظ السؤال.', true)
+    void run(() => id ? updateFaq(id, body) : createFaq(body), 'تعذّر حفظ السؤال.', true)
   }
   // الإخفاء يغيّر حالة النشر فقط: السجل يبقى في الإدارة ولا يُحذف
   const setPublished = (faq: ApiFaq, is_published: boolean) =>
     void run(async () => {
-      await adminApi.updateFaq(faq.id, { is_published })
+      await updateFaq(faq.id, { is_published })
       // المسودة المفتوحة لنفس السؤال تتبع حالة النشر الجديدة حتى لا يعكسها الحفظ اللاحق
       setDraft(current => current?.id === faq.id ? { ...current, is_published } : current)
     }, 'تعذّر تغيير حالة النشر.')

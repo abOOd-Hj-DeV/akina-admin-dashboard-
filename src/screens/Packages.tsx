@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { API_MOCK, ApiError } from '../api/client'
-import { adminApi } from '../api/admin'
+import { ApiError } from '../api/client'
 import type { ApiPackage, PackageWriteBody } from '../api/types'
-import { listPackageLibrary } from '../services/data'
+import { createPackage, listPackageLibrary, publishPackage, unpublishPackage, updatePackage } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Btn, Card, DataState, PageHeader } from '../components/ui'
 import { formatAdminDate } from '../lib/format-date'
@@ -123,7 +122,7 @@ function PackageFields({ draft, setDraft, creating, locked }: {
 export default function Packages() {
   const { role } = useAuth()
   const a = role ? access(role, 'packages') : { level: 'denied' as const }
-  const canWrite = a.level === 'full' && !API_MOCK
+  const canWrite = a.level === 'full'
   const { data, loading, error, reload } = useAsync(listPackageLibrary)
   const packages = data ?? []
   const publishedCount = packages.filter(p => p.is_published).length
@@ -155,7 +154,7 @@ export default function Packages() {
     const parsed = parseDraft(createDraft, true)
     if (!parsed.body) return setErr(parsed.error ?? 'تحقق من الحقول.')
     void run(
-      () => adminApi.createPackage(parsed.body!),
+      () => createPackage(parsed.body!),
       'تم إنشاء الباقة كمسودة غير منشورة.',
       () => { setCreateDraft(emptyDraft); setCreating(false) },
     )
@@ -181,13 +180,13 @@ export default function Packages() {
           duration_days: parsed.body.duration_days,
           daily_sessions_quota: parsed.body.daily_sessions_quota,
         }
-    void run(() => adminApi.updatePackage(p.id, body), 'تم حفظ بيانات الباقة على الخادم.')
+    void run(() => updatePackage(p.id, body), 'تم حفظ بيانات الباقة على الخادم.')
   }
 
   const publish = (p: ApiPackage) =>
-    void run(() => adminApi.publishPackage(p.id), 'تم نشر الباقة. أصبحت متاحة للشراء وفق قواعد الاشتراك الحالية.')
+    void run(() => publishPackage(p.id), 'تم نشر الباقة. أصبحت متاحة للشراء وفق قواعد الاشتراك الحالية.')
   const hide = (p: ApiPackage) =>
-    void run(() => adminApi.unpublishPackage(p.id), 'تم إخفاء الباقة من كتالوج الشراء الجديد.')
+    void run(() => unpublishPackage(p.id), 'تم إخفاء الباقة من كتالوج الشراء الجديد.')
 
   return (
     <>

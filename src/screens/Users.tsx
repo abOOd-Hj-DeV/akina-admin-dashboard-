@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { access, INVITABLE_STAFF_ROLES, ROLE_LABELS } from '../auth/permissions'
-import { API_MOCK } from '../api/client'
 import { describeAuthError } from '../api/errors'
 import type { ApiAdminUser } from '../api/types'
 import type { Role } from '../types'
@@ -69,7 +68,7 @@ export default function Users() {
     setNotice(null)
     try {
       await changeStaff(u.id, action, role, userId)
-      setNotice(kind === 'cancel' ? 'أُلغيت الدعوة.' : API_MOCK ? 'جُدّدت الدعوة التجريبية دون إرسال واتساب.' : 'أُرسلت الدعوة مرة أخرى.')
+      setNotice(kind === 'cancel' ? 'أُلغيت الدعوة.' : 'أُرسلت الدعوة مرة أخرى.')
       if (kind === 'cancel' && users.length === 1 && page > 1) setPage(n => n - 1)
       else reload()
     } catch (e) {
@@ -84,7 +83,7 @@ export default function Users() {
     <>
       <PageHeader
         title="إدارة المستخدمين"
-        sub={API_MOCK ? 'حسابات تجريبية — لا تُرسل الدعوات عبر واتساب' : 'حسابات فريق الإدارة والمعالجين — الدعوات ترسل عبر واتساب'}
+        sub={'حسابات فريق الإدارة والمعالجين — الدعوات ترسل عبر واتساب'}
         action={canEdit ? <Btn tone="primary" onClick={() => setAdding((v) => !v)}>+ دعوة مستخدم</Btn> : undefined}
       />
       {err && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-700">{err}</p>}
