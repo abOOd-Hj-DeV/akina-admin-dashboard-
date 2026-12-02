@@ -27,6 +27,34 @@ const users: MockUser[] = [
 }))
 
 const sessions = new Map<string, { user: MockUser; refresh: string }>()
+
+const REFRESH_STORE_KEY = 'sakina-demo-admin-refresh'
+
+const refreshStore = {
+  read(): Record<string, string> {
+    try {
+      return JSON.parse(sessionStorage.getItem(REFRESH_STORE_KEY) ?? '{}') as Record<string, string>
+    } catch {
+      return {}
+    }
+  },
+  write(value: Record<string, string>) {
+    try { sessionStorage.setItem(REFRESH_STORE_KEY, JSON.stringify(value)) } catch { /* storage optional */ }
+  },
+  set(refresh: string, userId: string) {
+    const value = this.read()
+    value[refresh] = userId
+    this.write(value)
+  },
+  remove(refresh: string) {
+    const value = this.read()
+    delete value[refresh]
+    this.write(value)
+  },
+  userId(refresh: string): string | null {
+    return this.read()[refresh] ?? null
+  },
+}
 const challenges = new Map<string, Challenge>()
 let currentOtp = '123456'
 
@@ -41,6 +69,7 @@ const authPayload = (user: MockUser) => {
   const access = token('demo-access')
   const refresh = token('demo-refresh')
   sessions.set(access, { user, refresh })
+  refreshStore.set(refresh, user.id)
   const issued = now()
   return {
     message: 'Login successful.',
@@ -99,10 +128,15 @@ export async function mockAuthFetch(path: string, method: string, payload: unkno
   }
 
   if (path === '/api/v1/auth/refresh' && method === 'POST') {
-    const session = [...sessions.values()].find(value => value.refresh === body.refresh_token)
-    if (!session) return error(401, 'This session cannot be renewed. Sign in again.', { refresh_token: ['This session cannot be renewed. Sign in again.'] })
-    sessions.delete([...sessions.entries()].find(([, value]) => value.refresh === body.refresh_token)![0])
-    return json(authPayload(session.user))
+    const refresh = String(body.refresh_token ?? '')
+    const session = [...sessions.values()].find(value => value.refresh === refresh)
+    const persistedUser = users.find(row => row.id === refreshStore.userId(refresh))
+    const userForSession = session?.user ?? persistedUser
+    if (!userForSession) return error(401, 'This session cannot be renewed. Sign in again.', { refresh_token: ['This session cannot be renewed. Sign in again.'] })
+    const accessEntry = [...sessions.entries()].find(([, value]) => value.refresh === refresh)
+    if (accessEntry) sessions.delete(accessEntry[0])
+    refreshStore.remove(refresh)
+    return json(authPayload(userForSession))
   }
 
   if (path === '/api/v1/auth/user' && method === 'GET') {
