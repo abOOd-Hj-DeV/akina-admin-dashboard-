@@ -1,4 +1,4 @@
-import { Btn, Card, PageHeader } from '../components/ui'
+import { Card, PageHeader } from '../components/ui'
 
 const SECTIONS = [
   {
@@ -26,13 +26,12 @@ const SECTIONS = [
 export default function Settings() {
   return (
     <>
-      <PageHeader title="إعدادات النظام" sub="Super Admin فقط — كل تعديل يُسجل في Audit Log" />
+      <PageHeader title="إعدادات النظام" sub="مرجع ثابت للإعدادات المعمول بها — لا توجد حالياً كتابة إعدادات عبر API" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {SECTIONS.map((s) => (
           <Card key={s.title}>
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3">
               <h3 className="text-[16px] font-bold text-[#0a0a0a]">{s.title}</h3>
-              <Btn tone="ghost" className="px-3 py-1.5 text-[12px]">تحرير</Btn>
             </div>
             <div className="divide-y divide-[#eff0f0]">
               {s.rows.map(([k, v]) => (
