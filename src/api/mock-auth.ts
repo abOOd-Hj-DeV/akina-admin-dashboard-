@@ -170,7 +170,7 @@ export async function mockAuthFetch(path: string, method: string, payload: unkno
   }
 
   if (path === '/api/v1/auth/activate' && method === 'POST') {
-    if (String(body.whatsapp_number ?? '') !== '+963900000099' || String(body.code ?? '') !== '123456') {
+    if (String(body.whatsapp_number ?? '') !== '+963900000099' || String(body.code ?? '') !== 'DEMO1234') {
       return error(422, 'The invitation code is invalid.', { code: ['The invitation code is invalid.'] })
     }
     if (!body.password || body.password !== body.password_confirmation) {
