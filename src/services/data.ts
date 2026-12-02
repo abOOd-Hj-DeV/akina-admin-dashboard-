@@ -407,8 +407,44 @@ export const getFinanceSummary = (period: ReportPeriod = {}, operational = true)
   API_MOCK ? wait(operational ? mock.financeSummary : revenueOnly(mock.financeSummary))
     : adminApi.financeSummary(period).then(response => response.data)
 
+
+export type AdminNotification = { title?: string; body?: string; message?: string; is_read?: boolean; created_at?: string | null; sent_at?: string | null }
+
+export const listNotifications = (): Promise<AdminNotification[]> =>
+  API_MOCK
+    ? wait([
+      { title: 'حوالة جديدة بانتظار المراجعة', body: 'حوالة تجريبية تحتاج مراجعة الإدارة.', is_read: false, created_at: new Date().toISOString() },
+      { title: 'تنبيه سريري مفتوح', body: 'توجد حالة خطر تحتاج إشرافاً.', is_read: false, created_at: new Date().toISOString() },
+    ])
+    : adminApi.notifications().then(response => (response.data ?? []) as AdminNotification[])
+
+const demoClinicalReport = (period: ReportPeriod): ApiClinicalReport => ({
+  period: { from: period.from ?? null, to: period.to ?? null },
+  red_flags: {
+    open_by_priority: {
+      high: mock.redFlags.filter(flag => flag.status !== 'resolved' && flag.priority === 'high').length,
+      medium: mock.redFlags.filter(flag => flag.status !== 'resolved' && flag.priority === 'medium').length,
+      low: mock.redFlags.filter(flag => flag.status !== 'resolved' && flag.priority === 'low').length,
+    },
+    open_unassigned: mock.redFlags.filter(flag => flag.status !== 'resolved' && !flag.assignedTo).length,
+    opened_in_period: mock.redFlags.length,
+    resolved_in_period: mock.redFlags.filter(flag => flag.status === 'resolved').length,
+  },
+  sessions: { completed_in_period: 4 },
+  assessments: { completed_in_period: 3 },
+  modules: { completed_in_period: 8 },
+  patients: {
+    by_compliance: {
+      high: mock.patients.filter(patient => (patient.compliance ?? 0) >= 70).length,
+      medium: mock.patients.filter(patient => (patient.compliance ?? 0) >= 50 && (patient.compliance ?? 0) < 70).length,
+      low: mock.patients.filter(patient => (patient.compliance ?? 100) < 50).length,
+    },
+  },
+  pending_therapist_switches: 0,
+})
+
 export const getClinicalReport = (period: ReportPeriod = {}): Promise<ApiClinicalReport | null> =>
-  API_MOCK ? wait(null) : adminApi.clinicalReport(period).then(response => response.data)
+  API_MOCK ? wait(demoClinicalReport(period)) : adminApi.clinicalReport(period).then(response => response.data)
 
 export const listRedFlags = (status?: 'open' | 'resolved') =>
   API_MOCK ? wait(mock.redFlags
