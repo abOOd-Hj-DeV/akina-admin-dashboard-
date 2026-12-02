@@ -136,7 +136,23 @@ export async function mockAuthFetch(path: string, method: string, payload: unkno
   }
 
   if (path === '/api/v1/auth/activate' && method === 'POST') {
-    return error(404, 'No invitation is available for these demo credentials.')
+    if (String(body.whatsapp_number ?? '') !== '+963900000099' || String(body.code ?? '') !== '123456') {
+      return error(422, 'The invitation code is invalid.', { code: ['The invitation code is invalid.'] })
+    }
+    if (!body.password || body.password !== body.password_confirmation) {
+      return error(422, 'تأكيد كلمة المرور غير مطابق.', { password: ['تأكيد كلمة المرور غير مطابق.'] })
+    }
+    let invited = byWhatsapp(body.whatsapp_number)
+    if (!invited) {
+      invited = {
+        id: 'demo-admin-invited', name: 'موظف الدعم المفعّل', email: 'invited.support@demo.sakina.test', role: 'support_agent',
+        whatsapp_number: '+963900000099', password: String(body.password), is_active: true, last_login: null, created_at: iso(now()),
+      }
+      users.push(invited)
+    }
+    invited.password = String(body.password)
+    invited.is_active = true
+    return json({ message: 'Account activated successfully.', user: publicUser(invited) })
   }
 
   return error(404, 'The requested demo auth endpoint was not found.')
