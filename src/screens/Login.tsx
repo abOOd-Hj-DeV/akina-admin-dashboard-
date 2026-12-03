@@ -2,25 +2,14 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { CountryCode } from 'libphonenumber-js/min'
 import { useAuth } from '../auth/AuthContext'
-import { homeFor, ROLE_LABELS } from '../auth/permissions'
-import { API_MOCK } from '../api/client'
+import { homeFor } from '../auth/permissions'
 import { describeAuthError } from '../api/errors'
 import { DEFAULT_COUNTRY, PHONE_INVALID_MSG, toE164 } from '../lib/phone'
 import { useCountdown } from '../hooks/useCountdown'
 import { useFieldErrors } from '../hooks/useFieldErrors'
-import type { Role } from '../types'
 import Icon from '../components/Icon'
 import GuestOnly from '../components/GuestOnly'
 import PhoneInput, { FieldError } from '../components/PhoneInput'
-
-const ROLES: { role: Role; desc: string }[] = [
-  { role: 'super_admin', desc: 'وصول كامل لكل الأقسام' },
-  { role: 'admin', desc: 'تشغيل + مالية جزئية — بدون سريري' },
-  { role: 'clinical_supervisor', desc: 'سريري + تنبيهات — بدون مال وهوية' },
-  { role: 'finance_partner', desc: 'تقارير مالية مجمعة فقط' },
-  { role: 'support_agent', desc: 'حسابات + تذاكر — بدون علاج ومال' },
-  { role: 'content_manager', desc: 'الأسئلة الشائعة فقط' },
-]
 
 type Field = 'whatsapp_number' | 'password' | 'otp'
 const field = 'w-full rounded-xl border px-4 py-3 text-[14px] outline-none focus:border-[#1d919e]'
@@ -30,7 +19,7 @@ export default function Login() {
 }
 
 function LoginForm() {
-  const { login, apiLogin, apiVerify2fa, apiResend2fa } = useAuth()
+  const { apiLogin, apiVerify2fa, apiResend2fa } = useAuth()
   const nav = useNavigate()
   const { state } = useLocation()
   const [wa, setWa] = useState('')
@@ -43,11 +32,6 @@ function LoginForm() {
   const [info, setInfo] = useState('')
   const { errors, set, clear, reset } = useFieldErrors<Field>()
   const [cooldown, startCooldown] = useCountdown()
-
-  const enter = (r: Role) => {
-    login(r)
-    nav(`/${homeFor(r)}`, { replace: true })
-  }
 
   const backToStart = (msg: string) => {
     setOtpStep(false)
@@ -168,7 +152,7 @@ function LoginForm() {
           <form
             className="mt-6 space-y-3"
             noValidate
-            onSubmit={(e) => { e.preventDefault(); if (API_MOCK) return; submit() }}
+            onSubmit={(e) => { e.preventDefault(); submit() }}
           >
             <PhoneInput
               value={wa}
@@ -192,35 +176,16 @@ function LoginForm() {
               <FieldError>{errors.password}</FieldError>
             </div>
             {errors.form && <p role="alert" className="rounded-xl bg-red-50 px-4 py-2 text-[12px] font-medium text-[#fd4438]">{errors.form}</p>}
-            {!API_MOCK && (
-              <button type="submit" disabled={busy} className="teal-button w-full">
-                {busy ? 'جارٍ الدخول…' : 'تسجيل الدخول'}
-              </button>
-            )}
+            <button type="submit" disabled={busy} className="teal-button w-full">
+              {busy ? 'جارٍ الدخول…' : 'تسجيل الدخول'}
+            </button>
           </form>
         )}
         <div className="mt-4 flex items-center justify-between text-[12px]">
           <label className="flex items-center gap-1.5 text-[#657381]"><input type="checkbox" /> تذكرني</label>
-          {!API_MOCK && <Link to="/activate" className="font-medium text-[#1d919e]">تفعيل حساب جديد</Link>}
-          {!API_MOCK && <Link to="/forgot-password" className="font-medium text-[#1d919e]">استعادة كلمة المرور</Link>}
+          <Link to="/activate" className="font-medium text-[#1d919e]">تفعيل حساب جديد</Link>
+          <Link to="/forgot-password" className="font-medium text-[#1d919e]">استعادة كلمة المرور</Link>
         </div>
-        {API_MOCK && (
-          <>
-            <p className="mt-5 text-center text-[12px] font-medium text-[#657381]">الدخول التجريبي حسب الدور:</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {ROLES.map((r) => (
-                <button
-                  key={r.role}
-                  onClick={() => enter(r.role)}
-                  className="rounded-xl border border-[#1d919e]/25 px-3 py-3 text-right transition hover:border-[#1d919e] hover:bg-[#c7e4e7]/30"
-                >
-                  <div className="text-[14px] font-bold text-[#135e66]">{ROLE_LABELS[r.role]}</div>
-                  <div className="mt-0.5 text-[12px] font-normal text-[#657381]">{r.desc}</div>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
       </div>
     </div>
   )

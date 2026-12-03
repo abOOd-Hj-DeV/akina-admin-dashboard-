@@ -1,4 +1,5 @@
 /** عميل HTTP موحّد للباك اند — Bearer token + Idempotency-Key + أخطاء مُنمّطة */
+import { mockAuthFetch } from './mock-auth'
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? ''
 // VITE_API_URL فارغ مع VITE_API_MOCK=false = باك اند حقيقي على نفس الأصل (عبر بروكسي /api)
@@ -104,10 +105,13 @@ async function send(method: string, path: string, headers: Record<string, string
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS)
   const timeout = () => new ApiError(0, 'انتهت مهلة الاتصال بالخادم. حاول مرة أخرى.', undefined, 'timeout')
   try {
-    const res = await fetch(`${API_URL}${path}`, {
-      method, headers, body, signal: ctrl.signal,
-      ...(binary ? { redirect: 'error' as const, cache: 'no-store' as const } : {}),
-    })
+    const mockAuth = API_MOCK && path.startsWith('/api/v1/auth')
+    const res = mockAuth
+      ? await mockAuthFetch(path, method, body ? JSON.parse(String(body)) : undefined, headers.Authorization ?? null)
+      : await fetch(`${API_URL}${path}`, {
+        method, headers, body, signal: ctrl.signal,
+        ...(binary ? { redirect: 'error' as const, cache: 'no-store' as const } : {}),
+      })
     const json = binary && res.ok ? await res.blob() : res.status === 204 ? null : await res.json().catch(() => null)
     if (ctrl.signal.aborted) throw timeout()
     return { res, json }

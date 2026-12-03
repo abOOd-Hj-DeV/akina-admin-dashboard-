@@ -2,7 +2,6 @@ import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
 import { Btn, Card, DataState, PageHeader, StatCard } from '../components/ui'
 import Icon from '../components/Icon'
-import { API_MOCK } from '../api/client'
 import { useState } from 'react'
 import { exportClinicalCsv, exportFinanceCsv, getClinicalReport, getFinanceSummary, getOverview } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
@@ -10,19 +9,6 @@ import type { ApiClinicalReport, ApiFinanceSummary, ApiOverview, ReportPeriod } 
 import { formatAdminDate } from '../lib/format-date'
 
 /** مؤشرات العرض التجريبي فقط */
-const DEMO_REPORTS = {
-  ops: [
-    { icon: <Icon name="chart" size={22} />, label: 'الالتزام بالبرنامج', value: '74%', sub: 'متوسط كل المرضى' },
-    { icon: <Icon name="stetho" size={22} />, label: 'أداء المعالجين', value: '4.7/5', sub: 'متوسط التقييم' },
-    { icon: <Icon name="list" size={22} />, label: 'مؤشر الامتثال', value: '96%', sub: 'السياسات والإجراءات' },
-  ],
-  clinical: [
-    { icon: <Icon name="brain" size={22} />, label: 'تحسّن PHQ-9', value: '-38%', sub: 'متوسط التحسن خلال 8 أسابيع' },
-    { icon: <Icon name="flag" size={22} />, label: 'تنبيهات معالجة', value: '41/43', sub: 'خلال 24 ساعة' },
-    { icon: <Icon name="mail" size={22} />, label: 'رضا عن الجلسات', value: '4.8/5', sub: 'تقييم المرضى' },
-  ],
-}
-
 type Kind = 'ops' | 'clinical' | 'earnings'
 
 function overviewReports(kind: Exclude<Kind, 'earnings'>, ov: ApiOverview | null) {
@@ -168,7 +154,7 @@ export default function Reports() {
   const invalidPeriod = !!draft.from && !!draft.to && draft.from > draft.to
   // المشرف السريري لا يملك الملخص الإداري العام: يقرأ المؤشرات السريرية المجمّعة فقط
   const overviewState = useAsync<ApiOverview | ApiClinicalReport | null>(
-    API_MOCK || a.level === 'denied' || kind === 'earnings' ? () => Promise.resolve(null)
+    a.level === 'denied' || kind === 'earnings' ? () => Promise.resolve(null)
       : kind === 'clinical' ? () => getClinicalReport(period) : getOverview,
     [role, kind, period.from, period.to],
   )
@@ -176,7 +162,7 @@ export default function Reports() {
     canReadFinance ? () => getFinanceSummary(period, role !== 'finance_partner') : () => Promise.resolve(undefined),
     [role, kind, period.from, period.to],
   )
-  const list = kind === 'earnings' ? [] : API_MOCK ? DEMO_REPORTS[kind]
+  const list = kind === 'earnings' ? []
     : kind === 'clinical' ? clinicalReports(overviewState.data as ApiClinicalReport | null ?? null)
     : overviewReports(kind, overviewState.data as ApiOverview | null ?? null)
   const [exporting, setExporting] = useState(false)
@@ -220,7 +206,7 @@ export default function Reports() {
           {invalidPeriod && <p role="alert" className="text-[13px] text-red-600">تاريخ البداية بعد تاريخ النهاية.</p>}
         </form>
       )}
-      {kind === 'clinical' && !API_MOCK && overviewState.error && (
+      {kind === 'clinical' && overviewState.error && (
         <DataState loading={false} error={overviewState.error} hasData={false} onRetry={overviewState.reload} />
       )}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -228,8 +214,8 @@ export default function Reports() {
           <StatCard
             key={r.label}
             {...r}
-            loading={!API_MOCK && overviewState.loading}
-            error={!API_MOCK ? overviewState.error : null}
+            loading={overviewState.loading}
+            error={overviewState.error}
           />
         ))}
       </div>
@@ -247,19 +233,7 @@ export default function Reports() {
           </div>
         </div>
       </Card>
-      {API_MOCK && kind === 'ops' && (
-        <Card className="mt-4">
-          <h3 className="text-[16px] font-semibold text-[#0a0a0a]">مقارنة شهرية</h3>
-          <div className="mt-4 flex items-end gap-3" dir="ltr">
-            {[62, 74, 58, 80, 91, 74].map((h, i) => (
-              <div key={i} className="flex-1 text-center">
-                <div className="rounded-t-lg bg-[#abd6db] hover:bg-[#1d919e]" style={{ height: `${h * 2}px` }} />
-                <div className="mt-1 text-[12px] text-[#657381]">{['يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر'][i]}</div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+
     </>
   )
 }

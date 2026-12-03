@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
 import { assignTicket, getTicket, listEmergencyResources, listTickets, replyTicket, setTicketStatus } from '../services/data'
-import { API_MOCK } from '../api/client'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Btn, Card, DataState, PageHeader, SearchBar, Table } from '../components/ui'
 import Icon from '../components/Icon'
@@ -105,7 +104,7 @@ export default function Tickets() {
       // never be masked by a stale override. Demo mode has no persistent backend,
       // so there the flag itself is what keeps the ticket visibly closed.
       await reload()
-      if (!API_MOCK) setClosed((c) => ({ ...c, [id]: false }))
+      setClosed((c) => ({ ...c, [id]: false }))
     } catch (e: unknown) {
       setClosed((c) => ({ ...c, [id]: false }))
       setErr(e instanceof Error && e.message ? e.message : 'تعذّر إغلاق التذكرة.')

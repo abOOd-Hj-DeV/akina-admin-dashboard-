@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { API_MOCK, ApiError } from '../api/client'
-import { adminApi } from '../api/admin'
+import { ApiError } from '../api/client'
 import type { ApiProgram, ApiProgramModule } from '../api/types'
-import { listProgramLibrary } from '../services/data'
+import { archiveProgram, createProgram, createProgramModule, listProgramLibrary, unarchiveProgram, updateProgram, updateProgramModule } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Btn, Card, DataState, PageHeader } from '../components/ui'
 
@@ -28,7 +27,7 @@ const emptyModule: ModuleDraft = { title: '', description: '', body: '' }
 export default function Programs() {
   const { role } = useAuth()
   const a = role ? access(role, 'programs') : { level: 'denied' as const }
-  const canWrite = a.level === 'full' && !API_MOCK
+  const canWrite = a.level === 'full'
   const { data, loading, error, reload } = useAsync(listProgramLibrary)
   const programs = data ?? []
 
@@ -78,7 +77,7 @@ export default function Programs() {
   const create = () => {
     if (!draft.name.trim() || !draft.description.trim()) return setErr('اسم البرنامج ووصفه مطلوبان.')
     void run(
-      () => adminApi.createProgram({ name: draft.name.trim(), description: draft.description.trim(), is_core: draft.is_core }),
+      () => createProgram({ name: draft.name.trim(), description: draft.description.trim(), is_core: draft.is_core }),
       'تم إنشاء البرنامج وحفظه على الخادم.',
       () => { setDraft({ name: '', description: '', is_core: false }); setCreating(false) },
     )
@@ -86,14 +85,14 @@ export default function Programs() {
   const saveProgram = (p: ApiProgram) => {
     if (!programDraft.name.trim() || !programDraft.description.trim()) return setErr('اسم البرنامج ووصفه مطلوبان.')
     void run(
-      () => adminApi.updateProgram(p.id, { name: programDraft.name.trim(), description: programDraft.description.trim() }),
+      () => updateProgram(p.id, { name: programDraft.name.trim(), description: programDraft.description.trim() }),
       'تم حفظ بيانات البرنامج على الخادم.',
     )
   }
   const addModule = (p: ApiProgram) => {
     if (!newModule.title.trim() || !newModule.description.trim()) return setErr('عنوان الوحدة ووصفها مطلوبان.')
     void run(
-      () => adminApi.createProgramModule(p.id, {
+      () => createProgramModule(p.id, {
         title: newModule.title.trim(), description: newModule.description.trim(), content_type: 'text', body: newModule.body,
       }),
       'تمت إضافة الوحدة وحفظها على الخادم.',
@@ -102,14 +101,14 @@ export default function Programs() {
   }
   const archive = (p: ApiProgram) => {
     void run(
-      () => adminApi.archiveProgram(p.id),
+      () => archiveProgram(p.id),
       'تمت أرشفة البرنامج. لم يعد يظهر في الاختيارات الجديدة، وبقي سجل المرضى الحالي مقروءاً.',
       () => { setConfirmArchive(null); setArchivedSession(rows => [...rows.filter(row => row.id !== p.id), p]); setPanel(panel => panel?.id === p.id ? null : panel) },
     )
   }
   const unarchive = (p: ApiProgram) => {
     void run(
-      () => adminApi.unarchiveProgram(p.id),
+      () => unarchiveProgram(p.id),
       'تمت استعادة البرنامج من الأرشيف.',
       () => setArchivedSession(rows => rows.filter(row => row.id !== p.id)),
     )
@@ -119,7 +118,7 @@ export default function Programs() {
     const d = moduleDraft(m)
     if (!d.title.trim() || !d.description.trim()) return setErr('عنوان الوحدة ووصفها مطلوبان.')
     void run(
-      () => adminApi.updateProgramModule(p.id, m.id, { title: d.title.trim(), description: d.description.trim(), body: d.body }),
+      () => updateProgramModule(p.id, m.id, { title: d.title.trim(), description: d.description.trim(), body: d.body }),
       'تم حفظ نص الوحدة على الخادم.',
       () => setModuleDrafts(({ [m.id]: _saved, ...rest }) => rest),
     )

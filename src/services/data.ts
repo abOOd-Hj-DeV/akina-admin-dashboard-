@@ -9,8 +9,8 @@ import { API_MOCK, api, ApiError } from '../api/client'
 import { adminApi } from '../api/admin'
 import type {
   ApiAdminPatient, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAuditEntry, ApiDocument, ApiEmergencyResources,
-  ApiClinicalReport, ApiFaq, ApiFinanceSummary, ReportPeriod, ApiOverview, ApiPackage, ApiPayment, ApiProgram, ApiRedFlag, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal,
-  CreateUserBody, StaffAction, TherapistActionCode, WithdrawalAction, WithdrawalStatus,
+  ApiClinicalReport, ApiFaq, ApiFinanceSummary, ReportPeriod, ApiOverview, ApiPackage, ApiPayment, ApiProgram, ApiProgramModule, ApiRedFlag, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal,
+  CreateUserBody, PackageWriteBody, StaffAction, TherapistActionCode, WithdrawalAction, WithdrawalStatus,
 } from '../api/types'
 import type {
   AuditEntry, DocRequest, Patient, Payment, Program, RedFlag, Role, Ticket,
@@ -20,7 +20,28 @@ import { mockStaff } from '../data/mock-staff'
 import { THERAPIST_OPTIONS } from '../data/therapistOptions'
 import { APPLICATION_REF_TAKEN } from '../lib/invite'
 
-const wait = <T>(v: T) => Promise.resolve(v)
+type DemoScenario = 'success' | 'loading' | 'error' | 'empty'
+const initialDemoScenario = (): DemoScenario => {
+  if (typeof window === 'undefined') return 'success'
+  const value = window.location ? new URLSearchParams(window.location.search).get('demo_state') : null
+  return value === 'loading' || value === 'error' || value === 'empty' ? value : 'success'
+}
+let demoScenario: DemoScenario = initialDemoScenario()
+export const setDemoScenario = (scenario: DemoScenario) => {
+  demoScenario = scenario
+}
+
+const wait = <T>(v: T): Promise<T> => {
+  if (demoScenario === 'error') return Promise.reject(new ApiError(500, 'خطأ تجريبي مقصود في طبقة البيانات.'))
+  if (demoScenario === 'loading') return new Promise<T>(() => {})
+  if (demoScenario === 'empty') {
+    if (Array.isArray(v)) return Promise.resolve([] as T)
+    if (v && typeof v === 'object' && Array.isArray((v as { rows?: unknown[] }).rows)) {
+      return Promise.resolve({ ...(v as object), rows: [], total: 0, lastPage: 1 } as T)
+    }
+  }
+  return Promise.resolve(v)
+}
 
 /* ---------- محوّلات API → نماذج العرض ---------- */
 
@@ -386,8 +407,62 @@ export const getFinanceSummary = (period: ReportPeriod = {}, operational = true)
   API_MOCK ? wait(operational ? mock.financeSummary : revenueOnly(mock.financeSummary))
     : adminApi.financeSummary(period).then(response => response.data)
 
+
+export type AdminNotification = { title?: string; body?: string; message?: string; is_read?: boolean; created_at?: string | null; sent_at?: string | null }
+
+export const listNotifications = (): Promise<AdminNotification[]> =>
+  API_MOCK
+    ? wait([
+      { title: 'حوالة جديدة بانتظار المراجعة', body: 'حوالة تجريبية تحتاج مراجعة الإدارة.', is_read: false, created_at: new Date().toISOString() },
+      { title: 'تنبيه سريري مفتوح', body: 'توجد حالة خطر تحتاج إشرافاً.', is_read: false, created_at: new Date().toISOString() },
+    ])
+    : adminApi.notifications().then(response => (response.data ?? []) as AdminNotification[])
+
+const reportTime = (value: string) => {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : value
+  return Date.parse(date)
+}
+const inReportPeriod = (value: string, period: ReportPeriod) => {
+  const time = reportTime(value)
+  if (!Number.isFinite(time)) return false
+  if (period.from && time < reportTime(period.from)) return false
+  if (period.to && time > reportTime(period.to) + 24 * 60 * 60 * 1000 - 1) return false
+  return true
+}
+const demoClinicalEvents = {
+  sessions: ['2026-04-14T10:00:00.000Z', '2026-04-16T10:00:00.000Z', '2026-04-17T10:00:00.000Z', '2026-04-18T10:00:00.000Z'],
+  assessments: ['2026-04-15T10:00:00.000Z', '2026-04-17T11:00:00.000Z', '2026-04-18T11:00:00.000Z'],
+  modules: ['2026-04-13T10:00:00.000Z', '2026-04-14T10:00:00.000Z', '2026-04-15T10:00:00.000Z', '2026-04-16T10:00:00.000Z', '2026-04-17T10:00:00.000Z', '2026-04-17T12:00:00.000Z', '2026-04-18T10:00:00.000Z', '2026-04-18T12:00:00.000Z'],
+}
+const countInPeriod = (dates: string[], period: ReportPeriod) => dates.filter(value => inReportPeriod(value, period)).length
+
+const demoClinicalReport = (period: ReportPeriod): ApiClinicalReport => ({
+  period: { from: period.from ?? null, to: period.to ?? null },
+  red_flags: {
+    open_by_priority: {
+      high: mock.redFlags.filter(flag => flag.status !== 'resolved' && flag.priority === 'high').length,
+      medium: mock.redFlags.filter(flag => flag.status !== 'resolved' && flag.priority === 'medium').length,
+      low: mock.redFlags.filter(flag => flag.status !== 'resolved' && flag.priority === 'low').length,
+    },
+    open_unassigned: mock.redFlags.filter(flag => flag.status !== 'resolved' && !flag.assignedTo).length,
+    opened_in_period: mock.redFlags.filter(flag => inReportPeriod(flag.detectedAt, period)).length,
+    resolved_in_period: mock.redFlags.filter(flag => flag.resolvedAt && inReportPeriod(flag.resolvedAt, period)).length,
+  },
+  sessions: { completed_in_period: countInPeriod(demoClinicalEvents.sessions, period) },
+  assessments: { completed_in_period: countInPeriod(demoClinicalEvents.assessments, period) },
+  modules: { completed_in_period: countInPeriod(demoClinicalEvents.modules, period) },
+  patients: {
+    by_compliance: {
+      high: mock.patients.filter(patient => (patient.compliance ?? 0) >= 70).length,
+      medium: mock.patients.filter(patient => (patient.compliance ?? 0) >= 50 && (patient.compliance ?? 0) < 70).length,
+      low: mock.patients.filter(patient => (patient.compliance ?? 100) < 50).length,
+    },
+  },
+  pending_therapist_switches: 0,
+})
+
 export const getClinicalReport = (period: ReportPeriod = {}): Promise<ApiClinicalReport | null> =>
-  API_MOCK ? wait(null) : adminApi.clinicalReport(period).then(response => response.data)
+  API_MOCK ? wait(demoClinicalReport(period)) : adminApi.clinicalReport(period).then(response => response.data)
 
 export const listRedFlags = (status?: 'open' | 'resolved') =>
   API_MOCK ? wait(mock.redFlags
@@ -453,13 +528,13 @@ const mapProgram = (p: ApiProgram): Program => ({
 /** مكتبة البرامج بوحداتها كما يحفظها الخادم — مصدر المعاينة والتحرير */
 export const listProgramLibrary = (): Promise<ApiProgram[]> =>
   API_MOCK
-    ? wait(mock.programs.map(p => ({ id: p.id, name: p.title, is_core: p.kind === 'أساسي', modules_count: p.modules, modules: [] })))
+    ? wait(demoProgramLibrary.filter(program => !program.archived_at).map(program => ({ ...program, modules: program.modules?.map(module => ({ ...module })) })))
     : fetchPages(page => adminApi.programs({ page }))
 
 export const listPrograms = () =>
   API_MOCK ? wait(mock.programs) : fetchPages(page => adminApi.programs({ page })).then(rows => rows.map(mapProgram))
 
-const demoPackages: ApiPackage[] = [
+let demoPackages: ApiPackage[] = [
   { id: 'demo-package-1', code: 'demo_starter', name: 'باقة تجريبية قصيرة', description: 'عرض تجريبي محلي فقط', price: '100.00', number_of_sessions: 4, duration_days: 30, daily_sessions_quota: 1, is_published: true, published_at: '2026-01-01T00:00:00Z' },
   { id: 'demo-package-2', code: 'demo_draft', name: 'مسودة باقة تجريبية', description: null, price: '180.00', number_of_sessions: 8, duration_days: 60, daily_sessions_quota: 1, is_published: false, published_at: null },
 ]
@@ -468,8 +543,48 @@ const demoPackages: ApiPackage[] = [
 export const listPackageLibrary = (): Promise<ApiPackage[]> =>
   API_MOCK ? wait(demoPackages.map(p => ({ ...p }))) : fetchPages(page => adminApi.packages({ page }))
 
+const demoOverview = (): ApiOverview => ({
+  generated_at: new Date().toISOString(),
+  users: { total: 0, active: 0, pending_deletion: 0, by_role: {} as ApiOverview['users']['by_role'] },
+  patients: {
+    total: mock.patients.length,
+    with_therapist: mock.patients.filter(p => p.therapistId).length,
+    safety_flagged: mock.patients.filter(p => p.status === 'في خطر').length,
+    by_compliance: { high: mock.patients.filter(p => (p.compliance ?? 0) >= 70).length, medium: mock.patients.filter(p => (p.compliance ?? 0) >= 50 && (p.compliance ?? 0) < 70).length, low: mock.patients.filter(p => (p.compliance ?? 100) < 50).length },
+  },
+  therapists: {
+    by_approval: {
+      pending: mock.therapists.filter(t => t.lifecycle_state === 'pending_review' || t.lifecycle_state === 'update_pending').length,
+      approved: mock.therapists.filter(t => t.lifecycle_state === 'approved').length,
+      rejected: mock.therapists.filter(t => t.lifecycle_state === 'needs_changes').length,
+    },
+    at_capacity: 0,
+  },
+  sessions: {
+    today: { pending: 0, confirmed: 1, completed: 1, cancelled: 0 },
+    next_7_days: 2,
+    awaiting_confirmation: 1,
+    reschedule_requests: 0,
+    completed_last_30_days: 4,
+  },
+  clinical: {
+    open_red_flags: { high: mock.redFlags.filter(f => f.priority === 'high' && f.status !== 'resolved').length, medium: mock.redFlags.filter(f => f.priority === 'medium' && f.status !== 'resolved').length, low: mock.redFlags.filter(f => f.priority === 'low' && f.status !== 'resolved').length },
+    unassigned_red_flags: mock.redFlags.filter(f => f.status !== 'resolved' && !f.assignedTo).length,
+    pending_therapist_switches: 0,
+  },
+  billing: {
+    pending_payments: mock.payments.filter(p => p.status === 'قيد المراجعة').length,
+    pending_payments_amount: mock.payments.filter(p => p.status === 'قيد المراجعة').reduce((sum, p) => sum + p.amount, 0).toFixed(2),
+    approved_last_30_days_amount: mock.payments.filter(p => p.status === 'تمت الموافقة').reduce((sum, p) => sum + p.amount, 0).toFixed(2),
+    active_subscriptions: mock.patients.length,
+    pending_withdrawals: 0,
+    pending_withdrawals_amount: '0.00',
+  },
+  notifications_last_24h: { by_status: { queued: 0, sent: 0, failed: 0, skipped: 0 }, whatsapp_failed: 0 },
+})
+
 export const getOverview = (): Promise<ApiOverview | null> =>
-  API_MOCK ? wait(null) : adminApi.overview().then(r => r.data)
+  API_MOCK ? wait(demoOverview()) : adminApi.overview().then(r => r.data)
 
 export interface AuditQuery { action: string; from: string; to: string; page: number; snapshot?: string }
 export interface AuditPage extends PageResult<AuditEntry & { id: string }> { actions: string[]; snapshot?: string }
@@ -515,10 +630,7 @@ export async function listAuditPage(query: AuditQuery): Promise<AuditPage> {
 }
 
 export const listFaqs = (): Promise<ApiFaq[]> =>
-  API_MOCK ? wait([
-    { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.', is_published: true },
-    { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.', is_published: false },
-  ]) : fetchPages(page => adminApi.faqs({ page }))
+  API_MOCK ? wait(demoFaqs.map(faq => ({ ...faq }))) : fetchPages(page => adminApi.faqs({ page }))
 
 export const getPatient = (id?: string | null): Promise<(Patient & { therapistName?: string | null }) | null> => {
   if (!id) return wait(null)
@@ -552,10 +664,165 @@ export const activityFeed = (): Promise<FeedItem[]> =>
         dot: '#1d919e',
       })))
 
+let demoProgramLibrary: ApiProgram[] = mock.programs.map((program) => ({
+  id: program.id,
+  name: program.title,
+  description: `${program.title} — محتوى تجريبي يحاكي عقد مكتبة البرامج.`,
+  is_core: program.kind === 'أساسي',
+  modules_count: program.modules,
+  modules: Array.from({ length: program.modules }, (_, moduleIndex) => ({
+    id: `${program.id}-module-${moduleIndex + 1}`,
+    program_id: program.id,
+    title: `الوحدة ${moduleIndex + 1}`,
+    description: `وصف تجريبي للوحدة ${moduleIndex + 1} من ${program.title}.`,
+    content_type: 'text' as const,
+    body: `نص تعليمي تجريبي للوحدة ${moduleIndex + 1}.`,
+    order: moduleIndex + 1,
+  })),
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  archived_at: null,
+}))
+
+const syncProgramCounts = (program: ApiProgram): ApiProgram => ({
+  ...program,
+  modules_count: program.modules?.length ?? program.modules_count ?? 0,
+})
+
 /* ---------- العمليات (mutations) ---------- */
 
-export const reviewPayment = (id: string, action: 'approve' | 'reject', note?: string) =>
-  API_MOCK ? wait(undefined) : adminApi.reviewPayment(id, action, note)
+export async function createProgram(body: { name: string; description: string; is_core?: boolean }) {
+  if (!API_MOCK) return adminApi.createProgram(body)
+  const program: ApiProgram = {
+    id: crypto.randomUUID(), name: body.name, description: body.description, is_core: body.is_core === true,
+    modules_count: 0, modules: [], created_at: new Date().toISOString(), updated_at: new Date().toISOString(), archived_at: null,
+  }
+  demoProgramLibrary = [program, ...demoProgramLibrary]
+  return wait({ message: 'created', program })
+}
+
+export async function updateProgram(id: string, body: Partial<{ name: string; description: string; is_core: boolean }>) {
+  if (!API_MOCK) return adminApi.updateProgram(id, body)
+  const current = demoProgramLibrary.find(program => program.id === id)
+  if (!current) throw new ApiError(404, 'البرنامج غير موجود.')
+  const program = syncProgramCounts({ ...current, ...body, updated_at: new Date().toISOString() })
+  demoProgramLibrary = demoProgramLibrary.map(row => row.id === id ? program : row)
+  return wait({ message: 'updated', program })
+}
+
+export async function archiveProgram(id: string) {
+  if (!API_MOCK) return adminApi.archiveProgram(id)
+  const current = demoProgramLibrary.find(program => program.id === id)
+  if (!current) throw new ApiError(404, 'البرنامج غير موجود.')
+  const program = { ...current, archived_at: new Date().toISOString() }
+  demoProgramLibrary = demoProgramLibrary.map(row => row.id === id ? program : row)
+  return wait({ message: 'archived', program })
+}
+
+export async function unarchiveProgram(id: string) {
+  if (!API_MOCK) return adminApi.unarchiveProgram(id)
+  const current = demoProgramLibrary.find(program => program.id === id)
+  if (!current) throw new ApiError(404, 'البرنامج غير موجود.')
+  const program = { ...current, archived_at: null }
+  demoProgramLibrary = demoProgramLibrary.map(row => row.id === id ? program : row)
+  return wait({ message: 'unarchived', program })
+}
+
+export async function createProgramModule(programId: string, body: { title: string; description: string; content_type: 'text' | 'video'; body?: string }) {
+  if (!API_MOCK) return adminApi.createProgramModule(programId, body)
+  const current = demoProgramLibrary.find(program => program.id === programId)
+  if (!current) throw new ApiError(404, 'البرنامج غير موجود.')
+  const module: ApiProgramModule = {
+    id: crypto.randomUUID(), program_id: programId, title: body.title, description: body.description,
+    content_type: body.content_type, body: body.body ?? null, order: (current.modules?.length ?? 0) + 1,
+  }
+  const program = syncProgramCounts({ ...current, modules: [...current.modules ?? [], module], updated_at: new Date().toISOString() })
+  demoProgramLibrary = demoProgramLibrary.map(row => row.id === programId ? program : row)
+  return wait({ message: 'created', module })
+}
+
+export async function updateProgramModule(programId: string, moduleId: string, body: Partial<{ title: string; description: string; body: string }>) {
+  if (!API_MOCK) return adminApi.updateProgramModule(programId, moduleId, body)
+  const current = demoProgramLibrary.find(program => program.id === programId)
+  const existing = current?.modules?.find(module => module.id === moduleId)
+  if (!current || !existing) throw new ApiError(404, 'الوحدة غير موجودة.')
+  const module = { ...existing, ...body }
+  const program = syncProgramCounts({
+    ...current,
+    modules: current.modules?.map(row => row.id === moduleId ? module : row),
+    updated_at: new Date().toISOString(),
+  })
+  demoProgramLibrary = demoProgramLibrary.map(row => row.id === programId ? program : row)
+  return wait({ message: 'updated', module })
+}
+
+export async function createPackage(body: Required<PackageWriteBody>) {
+  if (!API_MOCK) return adminApi.createPackage(body)
+  if (demoPackages.some(pkg => pkg.code === body.code)) throw new ApiError(409, 'A package with this code already exists.')
+  const pkg: ApiPackage = {
+    id: crypto.randomUUID(), code: body.code, name: body.name, description: body.description ?? null,
+    price: body.price, number_of_sessions: body.number_of_sessions, duration_days: body.duration_days,
+    daily_sessions_quota: body.daily_sessions_quota, is_published: false, published_at: null, created_at: new Date().toISOString(),
+  }
+  demoPackages = [pkg, ...demoPackages]
+  return wait({ message: 'created', package: pkg })
+}
+
+export async function updatePackage(id: string, body: Partial<Omit<PackageWriteBody, 'code'>>) {
+  if (!API_MOCK) return adminApi.updatePackage(id, body)
+  const current = demoPackages.find(pkg => pkg.id === id)
+  if (!current) throw new ApiError(404, 'الباقة غير موجودة.')
+  const pkg = { ...current, ...body }
+  demoPackages = demoPackages.map(row => row.id === id ? pkg : row)
+  return wait({ message: 'updated', package: pkg })
+}
+
+export async function publishPackage(id: string) {
+  if (!API_MOCK) return adminApi.publishPackage(id)
+  const current = demoPackages.find(pkg => pkg.id === id)
+  if (!current) throw new ApiError(404, 'الباقة غير موجودة.')
+  const pkg = { ...current, is_published: true, published_at: current.published_at ?? new Date().toISOString() }
+  demoPackages = demoPackages.map(row => row.id === id ? pkg : row)
+  return wait({ message: 'published', package: pkg })
+}
+
+export async function unpublishPackage(id: string) {
+  if (!API_MOCK) return adminApi.unpublishPackage(id)
+  const current = demoPackages.find(pkg => pkg.id === id)
+  if (!current) throw new ApiError(404, 'الباقة غير موجودة.')
+  const pkg = { ...current, is_published: false }
+  demoPackages = demoPackages.map(row => row.id === id ? pkg : row)
+  return wait({ message: 'unpublished', package: pkg })
+}
+
+let demoFaqs: ApiFaq[] = [
+  { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.', is_published: true },
+  { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.', is_published: false },
+]
+
+export async function createFaq(body: { question: string; answer: string; is_published: boolean; sort_order?: number }) {
+  if (!API_MOCK) return adminApi.createFaq(body)
+  const faq = { id: crypto.randomUUID(), ...body }
+  demoFaqs = [...demoFaqs, faq]
+  return wait({ message: 'created', faq })
+}
+
+export async function updateFaq(id: string, body: Partial<{ question: string; answer: string; is_published: boolean; sort_order: number }>) {
+  if (!API_MOCK) return adminApi.updateFaq(id, body)
+  const current = demoFaqs.find(faq => faq.id === id)
+  if (!current) throw new ApiError(404, 'السؤال غير موجود.')
+  const faq = { ...current, ...body }
+  demoFaqs = demoFaqs.map(row => row.id === id ? faq : row)
+  return wait({ message: 'updated', faq })
+}
+
+export async function reviewPayment(id: string, action: 'approve' | 'reject', note?: string) {
+  if (!API_MOCK) return adminApi.reviewPayment(id, action, note)
+  const payment = mock.payments.find(row => row.id === id)
+  if (!payment || payment.status === 'تمت الموافقة' || payment.status === 'مرفوض') throw new ApiError(404, 'الحوالة غير موجودة أو رُوجعت مسبقاً.')
+  payment.status = action === 'approve' ? 'تمت الموافقة' : 'مرفوض'
+  return wait(undefined)
+}
 
 export async function decideTherapist(id: string, revision_id: string, action: 'approve' | 'reject', note: string) {
   if (!API_MOCK) {
@@ -671,14 +938,25 @@ const mockTicketDetail = (id: string): ApiSupportTicket => ({
 export const getTicket = (id: string): Promise<ApiSupportTicket> =>
   API_MOCK ? wait(mockTicketDetail(id)) : adminApi.ticket(id).then(response => response.data)
 
-export const assignTicket = (id: string, userId: string) =>
-  API_MOCK ? wait(undefined) : adminApi.assignTicket(id, userId).then(() => undefined)
+export async function assignTicket(id: string, userId: string) {
+  if (!API_MOCK) return adminApi.assignTicket(id, userId).then(() => undefined)
+  if (!mock.tickets.some(ticket => ticket.id === id)) throw new ApiError(404, 'التذكرة غير موجودة.')
+  return wait(undefined)
+}
 
-export const replyTicket = (id: string, body: string) =>
-  API_MOCK ? wait(undefined) : adminApi.replyTicket(id, body).then(() => undefined)
+export async function replyTicket(id: string, body: string) {
+  if (!API_MOCK) return adminApi.replyTicket(id, body).then(() => undefined)
+  if (!mock.tickets.some(ticket => ticket.id === id)) throw new ApiError(404, 'التذكرة غير موجودة.')
+  return wait(undefined)
+}
 
-export const setTicketStatus = (id: string, status: string) =>
-  API_MOCK ? wait(undefined) : adminApi.setTicketStatus(id, status)
+export async function setTicketStatus(id: string, status: string) {
+  if (!API_MOCK) return adminApi.setTicketStatus(id, status)
+  const ticket = mock.tickets.find(row => row.id === id)
+  if (!ticket) throw new ApiError(404, 'التذكرة غير موجودة.')
+  ticket.status = status === 'in_progress' ? 'قيد المعالجة' : status === 'resolved' || status === 'closed' ? 'مغلقة' : 'مفتوحة'
+  return wait(undefined)
+}
 
 export const decideRedFlag = (
   id: string,

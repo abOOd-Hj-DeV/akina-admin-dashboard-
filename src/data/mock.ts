@@ -196,6 +196,7 @@ export function applyRedFlagDecision(
   if (decision === 'reactivate' || decision === 'close') {
     flag.status = 'resolved'
     flag.allowedDecisions = []
+    flag.resolvedAt = new Date().toISOString()
   }
   if (decision === 'reactivate') {
     flag.onHold = false

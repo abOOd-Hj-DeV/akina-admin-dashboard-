@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { canView, NAV, ROLE_LABELS } from '../auth/permissions'
-import { API_MOCK } from '../api/client'
-import { adminApi } from '../api/admin'
+import { listNotifications } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { DataState } from './ui'
 import Icon from './Icon'
@@ -27,8 +26,8 @@ export default function Shell() {
   const notifRef = useRef<HTMLDivElement>(null)
   const canReadNotifications = ready && (role === 'admin' || role === 'super_admin')
   const { data: notificationData, loading: notificationsLoading, error: notificationsError, reload: reloadNotifications } = useAsync(
-    () => canReadNotifications && !API_MOCK
-      ? adminApi.notifications().then((response) => (response.data ?? []) as { title?: string; body?: string; message?: string; is_read?: boolean; created_at?: string | null; sent_at?: string | null }[])
+    () => canReadNotifications
+      ? listNotifications()
       : Promise.resolve([]),
     [role, canReadNotifications],
   )
@@ -116,7 +115,6 @@ export default function Shell() {
               <Icon name="menu" />
             </button>
             <h1>{title}</h1>
-            {API_MOCK && <span className="demo-chip">وضع العرض التجريبي</span>}
           </div>
           <div className="topbar-actions">
             <label className="secondary-search">
