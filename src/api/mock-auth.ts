@@ -55,6 +55,30 @@ const refreshStore = {
     return this.read()[refresh] ?? null
   },
 }
+const USER_STORE_KEY = 'sakina-demo-admin-users'
+
+const userStore = {
+  read(): MockUser[] {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(USER_STORE_KEY) ?? '[]') as MockUser[]
+      return Array.isArray(value) ? value : []
+    } catch {
+      return []
+    }
+  },
+  save(user: MockUser) {
+    try {
+      const usersToStore = userStore.read().filter(row => row.id !== user.id)
+      usersToStore.push({ ...user })
+      sessionStorage.setItem(USER_STORE_KEY, JSON.stringify(usersToStore))
+    } catch { /* storage optional */ }
+  },
+}
+
+for (const stored of userStore.read()) {
+  if (!users.some(user => user.id === stored.id)) users.push(stored)
+}
+
 const challenges = new Map<string, Challenge>()
 let currentOtp = '123456'
 
@@ -186,6 +210,7 @@ export async function mockAuthFetch(path: string, method: string, payload: unkno
     }
     invited.password = String(body.password)
     invited.is_active = true
+    userStore.save(invited)
     return json({ message: 'Account activated successfully.', user: publicUser(invited) })
   }
 

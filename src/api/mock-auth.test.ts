@@ -58,3 +58,15 @@ it('يفعّل الديمو الحساب برمز ثماني الخانات كم
     user: { whatsapp_number: '+963900000099' },
   })
 })
+
+it('يحتفظ الديمو بالحساب المفعّل بعد إعادة تحميل الصفحة', async () => {
+  const first = await import('./auth')
+  await first.activateApi('+963900000099', 'DEMO1234', 'Password123', 'Password123')
+  const challenge = await first.loginApi('+963900000099', 'Password123')
+  if (!('requires_2fa' in challenge)) throw new Error('expected 2fa challenge')
+  await first.verifyLogin2faApi('+963900000099', '123456', challenge.login_challenge)
+
+  vi.resetModules()
+  const second = await import('./auth')
+  await expect(second.restoreSessionApi()).resolves.toMatchObject({ whatsapp_number: '+963900000099' })
+})
