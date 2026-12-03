@@ -76,6 +76,8 @@ export interface RedFlag {
   reactivationRequestedAt: string | null
   actionTaken: string | null
   detectedAt: string
+  /** وقت الإغلاق في العرض التجريبي عند اتخاذ قرار إنهاء/إعادة تفعيل */
+  resolvedAt?: string | null
 }
 
 export interface AuditEntry {

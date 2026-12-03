@@ -418,6 +418,24 @@ export const listNotifications = (): Promise<AdminNotification[]> =>
     ])
     : adminApi.notifications().then(response => (response.data ?? []) as AdminNotification[])
 
+const reportTime = (value: string) => {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : value
+  return Date.parse(date)
+}
+const inReportPeriod = (value: string, period: ReportPeriod) => {
+  const time = reportTime(value)
+  if (!Number.isFinite(time)) return false
+  if (period.from && time < reportTime(period.from)) return false
+  if (period.to && time > reportTime(period.to) + 24 * 60 * 60 * 1000 - 1) return false
+  return true
+}
+const demoClinicalEvents = {
+  sessions: ['2026-04-14T10:00:00.000Z', '2026-04-16T10:00:00.000Z', '2026-04-17T10:00:00.000Z', '2026-04-18T10:00:00.000Z'],
+  assessments: ['2026-04-15T10:00:00.000Z', '2026-04-17T11:00:00.000Z', '2026-04-18T11:00:00.000Z'],
+  modules: ['2026-04-13T10:00:00.000Z', '2026-04-14T10:00:00.000Z', '2026-04-15T10:00:00.000Z', '2026-04-16T10:00:00.000Z', '2026-04-17T10:00:00.000Z', '2026-04-17T12:00:00.000Z', '2026-04-18T10:00:00.000Z', '2026-04-18T12:00:00.000Z'],
+}
+const countInPeriod = (dates: string[], period: ReportPeriod) => dates.filter(value => inReportPeriod(value, period)).length
+
 const demoClinicalReport = (period: ReportPeriod): ApiClinicalReport => ({
   period: { from: period.from ?? null, to: period.to ?? null },
   red_flags: {
@@ -427,12 +445,12 @@ const demoClinicalReport = (period: ReportPeriod): ApiClinicalReport => ({
       low: mock.redFlags.filter(flag => flag.status !== 'resolved' && flag.priority === 'low').length,
     },
     open_unassigned: mock.redFlags.filter(flag => flag.status !== 'resolved' && !flag.assignedTo).length,
-    opened_in_period: mock.redFlags.length,
-    resolved_in_period: mock.redFlags.filter(flag => flag.status === 'resolved').length,
+    opened_in_period: mock.redFlags.filter(flag => inReportPeriod(flag.detectedAt, period)).length,
+    resolved_in_period: mock.redFlags.filter(flag => flag.resolvedAt && inReportPeriod(flag.resolvedAt, period)).length,
   },
-  sessions: { completed_in_period: 4 },
-  assessments: { completed_in_period: 3 },
-  modules: { completed_in_period: 8 },
+  sessions: { completed_in_period: countInPeriod(demoClinicalEvents.sessions, period) },
+  assessments: { completed_in_period: countInPeriod(demoClinicalEvents.assessments, period) },
+  modules: { completed_in_period: countInPeriod(demoClinicalEvents.modules, period) },
   patients: {
     by_compliance: {
       high: mock.patients.filter(patient => (patient.compliance ?? 0) >= 70).length,

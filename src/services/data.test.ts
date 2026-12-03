@@ -168,3 +168,14 @@ describe('paginated dashboard data', () => {
   })
 
 })
+
+it('يرشح تقرير الديمو السريري الأعداد حسب الفترة المطلوبة', async () => {
+  vi.resetModules()
+  vi.stubEnv('VITE_API_MOCK', 'true')
+  const { getClinicalReport } = await import('./data')
+  const report = await getClinicalReport({ from: '2026-04-18', to: '2026-04-18' })
+  expect(report?.red_flags.opened_in_period).toBe(1)
+  expect(report?.sessions.completed_in_period).toBe(1)
+  expect(report?.assessments.completed_in_period).toBe(1)
+  expect(report?.modules.completed_in_period).toBe(2)
+})
