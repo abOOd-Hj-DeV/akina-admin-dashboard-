@@ -3,7 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import type { Role } from '../types'
-import type { ApiProgram } from '../api/types'
+import type { ApiProgram, ApiTherapeuticCategory } from '../api/types'
 import { installDom, mount } from '../test/dom'
 
 /** خادم اصطناعي في الذاكرة: الشاشة تُختبر عبر adminApi نفسه، لا عبر بيانات mock */
@@ -16,6 +16,7 @@ const adminApi = vi.hoisted(() => ({
   unarchiveProgram: vi.fn(),
   createProgramModule: vi.fn(),
   updateProgramModule: vi.fn(),
+  therapeuticCategories: vi.fn(),
 }))
 const auth = vi.hoisted(() => ({ role: 'super_admin' as Role | null }))
 
@@ -23,12 +24,14 @@ vi.mock('../api/admin', () => ({ adminApi }))
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ role: auth.role }) }))
 
 const snapshot = () => structuredClone(server.programs)
+const category: ApiTherapeuticCategory = { id: 'cat-1', key: 'anxiety', name_ar: 'القلق', is_active: true }
 const seed = (): ApiProgram[] => [
   {
     id: 'prog-a', name: 'برنامج أ', description: 'وصف أ', is_core: true, modules_count: 1,
+    therapeutic_category_id: category.id, therapeutic_category: category,
     modules: [{ id: 'mod-a1', program_id: 'prog-a', title: 'وحدة أ١', description: 'وصف', content_type: 'text', body: 'نص أصلي', order: 0 }],
   },
-  { id: 'prog-b', name: 'برنامج ب', description: 'وصف ب', is_core: false, modules_count: 0, modules: [] },
+  { id: 'prog-b', name: 'برنامج ب', description: 'وصف ب', is_core: false, modules_count: 0, modules: [], therapeutic_category_id: category.id, therapeutic_category: category },
 ]
 
 beforeEach(() => {
@@ -40,6 +43,7 @@ beforeEach(() => {
   server.programs = seed()
   server.seq = 0
   adminApi.programs.mockReset().mockImplementation(async () => ({ data: snapshot(), pagination: { current_page: 1, last_page: 1 } }))
+  adminApi.therapeuticCategories.mockReset().mockImplementation(async () => ({ data: [category] }))
   adminApi.createProgram.mockReset().mockImplementation(async (body) => {
     const program = { id: `prog-new-${++server.seq}`, ...body, modules_count: 0, modules: [] }
     server.programs.push(program)
@@ -69,7 +73,7 @@ beforeEach(() => {
     return { message: 'archived', program: { ...program, archived_at: '2026-01-02T00:00:00Z' } }
   })
   adminApi.unarchiveProgram.mockReset().mockImplementation(async id => {
-    const program = seed().find(p => p.id === id) ?? { id, name: 'برنامج مؤرشف', description: '', is_core: false, modules_count: 0, modules: [] }
+    const program = seed().find(p => p.id === id) ?? { id, name: 'برنامج مؤرشف', description: '', is_core: false, modules_count: 0, modules: [], therapeutic_category_id: category.id, therapeutic_category: category }
     server.programs.push({ ...program, archived_at: null })
     return { message: 'restored', program }
   })
@@ -93,6 +97,14 @@ const click = async (el: HTMLElement | undefined) => {
   await act(async () => { el!.click() })
   await settle()
 }
+const select = async (root: ParentNode, label: string, value: string) => {
+  const el = root.querySelector(`[aria-label="${label}"]`) as HTMLSelectElement
+  expect(el).toBeTruthy()
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
 const type = async (root: ParentNode, label: string, value: string) => {
   const el = root.querySelector(`[aria-label="${label}"]`) as HTMLInputElement | HTMLTextAreaElement
   expect(el).toBeTruthy()
@@ -109,10 +121,11 @@ it('السوبر ينشئ برنامجاً ويضيف وحدة ويعاينه، 
   await click(button(view.container, '+ برنامج جديد'))
   await type(view.container, 'اسم البرنامج', 'برنامج اصطناعي')
   await type(view.container, 'وصف البرنامج', 'وصف اصطناعي')
+  await select(view.container, 'الوسم العلاجي', category.id)
   await click(button(view.container, 'حفظ البرنامج'))
 
   expect(adminApi.createProgram).toHaveBeenCalledTimes(1)
-  expect(adminApi.createProgram).toHaveBeenCalledWith({ name: 'برنامج اصطناعي', description: 'وصف اصطناعي', is_core: false })
+  expect(adminApi.createProgram).toHaveBeenCalledWith({ name: 'برنامج اصطناعي', description: 'وصف اصطناعي', is_core: false, therapeutic_category_id: category.id })
   expect(view.container.querySelector('[role="status"]')?.textContent).toContain('تم إنشاء البرنامج')
   expect(server.programs).toHaveLength(3)
 
@@ -176,8 +189,22 @@ it('يعرض سبب رفض الخادم ولا يدّعي الحفظ', async () 
   await click(button(view.container, '+ برنامج جديد'))
   await type(view.container, 'اسم البرنامج', 'س')
   await type(view.container, 'وصف البرنامج', 'ص')
+  await select(view.container, 'الوسم العلاجي', category.id)
   await click(button(view.container, 'حفظ البرنامج'))
   expect(view.container.querySelector('[role="alert"]')?.textContent).toContain('حقل الاسم طويل جداً.')
+  expect(server.programs).toHaveLength(2)
+  await view.unmount()
+})
+
+it('يمنع إنشاء برنامج بلا وسم علاجي فعال قبل إرسال الطلب', async () => {
+  const view = await open()
+  await click(button(view.container, '+ برنامج جديد'))
+  await type(view.container, 'اسم البرنامج', 'برنامج بلا وسم')
+  await type(view.container, 'وصف البرنامج', 'وصف')
+  await click(button(view.container, 'حفظ البرنامج'))
+
+  expect(adminApi.createProgram).not.toHaveBeenCalled()
+  expect(view.container.querySelector('[role="alert"]')?.textContent).toContain('اختر وسمًا علاجيًا فعالًا')
   expect(server.programs).toHaveLength(2)
   await view.unmount()
 })
@@ -195,6 +222,7 @@ it('لا يرسل طلباً ناقصاً ولا يكرر الإنشاء عند 
 
   await type(view.container, 'اسم البرنامج', 'برنامج')
   await type(view.container, 'وصف البرنامج', 'وصف')
+  await select(view.container, 'الوسم العلاجي', category.id)
   const save = button(view.container, 'حفظ البرنامج')!
   await click(save)
   expect(save.disabled).toBe(true)
