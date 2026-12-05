@@ -76,6 +76,121 @@ export interface ApiAdminPatientDetail extends ApiAdminPatient {
   subscription?: { status: string; package?: string } | null
 }
 
+export interface ApiTherapeuticCategory {
+  id: string
+  key: string
+  name_ar: string
+  name_en?: string | null
+  is_active: boolean
+}
+
+/** مرجع مختصر كما تعيده read-models دورة الرعاية */
+export interface ApiCareEntityRef {
+  id?: string
+  name?: string | null
+  key?: string | null
+  name_ar?: string | null
+}
+
+export interface ApiCarePackageRef extends ApiCareEntityRef {
+  code?: string | null
+  price?: string | number | null
+  number_of_sessions?: number | null
+  duration_days?: number | null
+  daily_sessions_quota?: number | null
+  is_published?: boolean | null
+}
+
+export interface ApiCareLifecycleSubscription {
+  id?: string
+  status?: string | null
+  verification_status?: string | null
+  payment_status?: string | null
+  start_date?: string | null
+  end_date?: string | null
+  price?: string | number | null
+  sessions_total?: number | null
+  sessions_used?: number | null
+  sessions_remaining?: number | null
+  package?: ApiCarePackageRef | null
+  program?: ApiCareEntityRef | null
+  therapeutic_category?: ApiTherapeuticCategory | null
+}
+
+export interface ApiCareLifecycleEnrollment {
+  id?: string
+  status?: 'active' | 'completed' | 'cancelled' | 'expired' | string
+  started_at?: string | null
+  completed_at?: string | null
+  sessions_total?: number | null
+  sessions_used?: number | null
+  sessions_remaining?: number | null
+  progress_percent?: number | null
+  modules_completed?: number | null
+  modules_total?: number | null
+  package?: ApiCarePackageRef | null
+  program?: ApiCareEntityRef | null
+  therapeutic_category?: ApiTherapeuticCategory | null
+  subscription?: ApiCareLifecycleSubscription | null
+}
+
+export interface ApiCareLifecycleRecommendation {
+  id?: string
+  status?: 'pending' | 'accepted' | 'rejected' | 'alternative_selected' | 'superseded' | 'expired' | string
+  decision_reason?: string | null
+  created_at?: string | null
+  decided_at?: string | null
+  package?: ApiCarePackageRef | null
+  selected_package?: ApiCarePackageRef | null
+  program?: ApiCareEntityRef | null
+  therapeutic_category?: ApiTherapeuticCategory | null
+}
+
+export interface ApiCareLifecycle {
+  patient?: { id?: string; full_name?: string | null; safety_flag?: boolean | null } | null
+  therapist?: { id?: string; full_name?: string | null } | null
+  diagnosis?: {
+    id?: string
+    status?: string | null
+    severity_text?: string | null
+    created_at?: string | null
+    therapeutic_category_id?: string | null
+    therapeutic_category?: ApiTherapeuticCategory | null
+  } | null
+  recommendations?: ApiCareLifecycleRecommendation[]
+  current_recommendation?: ApiCareLifecycleRecommendation | null
+  subscriptions?: ApiCareLifecycleSubscription[]
+  current_subscription?: ApiCareLifecycleSubscription | null
+  enrollments?: ApiCareLifecycleEnrollment[]
+  active_enrollment?: ApiCareLifecycleEnrollment | null
+  sessions?: {
+    total?: number | null
+    completed?: number | null
+    cancelled?: number | null
+    upcoming?: number | null
+    used?: number | null
+    remaining?: number | null
+  } | null
+  progress?: {
+    percent?: number | null
+    completed_modules?: number | null
+    total_modules?: number | null
+    completed_at?: string | null
+  } | null
+  red_flags?: {
+    open?: number | null
+    resolved?: number | null
+    safety_flag?: boolean | null
+    on_hold?: boolean | null
+  } | null
+  payment?: {
+    status?: string | null
+    verification_status?: string | null
+    latest_payment_id?: string | null
+    enrollment_id?: string | null
+  } | null
+}
+
 export interface ApiPayment {
   id: string
   subscription_id: string
@@ -90,6 +205,17 @@ export interface ApiPayment {
   reviewed_at: string | null
   proof_file_path: string | null
   created_at: string
+  package?: ApiCarePackageRef | null
+  program?: ApiCareEntityRef | null
+  therapeutic_category?: ApiTherapeuticCategory | null
+  subscription?: ApiCareLifecycleSubscription | null
+  enrollment?: ApiCareLifecycleEnrollment | null
+}
+
+export interface ApiPaymentReviewResponse {
+  message?: string
+  payment?: ApiPayment
+  enrollment_id?: string | null
 }
 
 export interface ApiEmergencyResources {
@@ -338,12 +464,14 @@ export interface ApiProgramModule {
   is_hideable?: boolean
 }
 
-/** ProgramService::toArray — name/is_core بدون status */
+/** ProgramService::toArray — البرنامج العلاجي مرتبط بوسم واحد وفق عقد دورة الرعاية */
 export interface ApiProgram {
   id: string
   name: string
   description?: string
   is_core: boolean
+  therapeutic_category_id: string
+  therapeutic_category?: ApiTherapeuticCategory | null
   modules_count?: number
   modules?: ApiProgramModule[]
   created_at?: string
@@ -351,16 +479,20 @@ export interface ApiProgram {
   archived_at?: string | null
 }
 
-/** PackageService::toArray(admin=true) — كتالوج الباقات الإداري */
+/** PackageService::toArray(admin=true) — الباقة = برنامج + وسم + 0..N جلسات */
 export interface ApiPackage {
   id: string
   code: string
   name: string
   description: string | null
   price: string | number
+  program_id: string
+  therapeutic_category_id: string
+  program?: Pick<ApiProgram, 'id' | 'name' | 'therapeutic_category_id' | 'archived_at'> | null
+  therapeutic_category?: ApiTherapeuticCategory | null
   number_of_sessions: number
   duration_days: number
-  daily_sessions_quota: number
+  daily_sessions_quota: number | null
   is_published: boolean
   published_at: string | null
   created_at?: string | null
@@ -371,9 +503,11 @@ export type PackageWriteBody = {
   name: string
   description?: string | null
   price: number
+  program_id: string
+  therapeutic_category_id: string
   number_of_sessions: number
   duration_days: number
-  daily_sessions_quota: number
+  daily_sessions_quota: number | null
 }
 
 export type StaffAction = 'deactivate' | 'reactivate' | 'resend_invite' | 'cancel_invite'

@@ -39,6 +39,8 @@ const mapPatient = (p: ApiAdminPatient): Patient => ({
 })
 
 const PAYMENT_STATUS = { pending: 'قيد المراجعة', approved: 'تمت الموافقة', rejected: 'مرفوض' } as const
+const careEntityName = (entity?: { name?: string | null; name_ar?: string | null; key?: string | null } | null) =>
+  entity?.name_ar?.trim() || entity?.name?.trim() || entity?.key?.trim() || undefined
 const mapPayment = (p: ApiPayment): Payment => ({
   id: p.id,
   patientId: p.patient_id,
@@ -49,6 +51,14 @@ const mapPayment = (p: ApiPayment): Payment => ({
   date: p.created_at,
   receipt: p.proof_file_path && /^payment-proofs\/[\da-f-]{36}\/[\w.-]+$/i.test(p.proof_file_path) ? p.proof_file_path : undefined,
   status: PAYMENT_STATUS[p.status] ?? 'قيد المراجعة',
+  packageName: careEntityName(p.package),
+  programName: careEntityName(p.program),
+  categoryName: careEntityName(p.therapeutic_category),
+  subscriptionStatus: p.subscription?.verification_status ?? p.subscription?.status ?? undefined,
+  enrollmentStatus: p.enrollment?.status ?? undefined,
+  sessionsTotal: p.enrollment?.sessions_total ?? p.subscription?.sessions_total ?? undefined,
+  sessionsUsed: p.enrollment?.sessions_used ?? p.subscription?.sessions_used ?? undefined,
+  sessionsRemaining: p.enrollment?.sessions_remaining ?? p.subscription?.sessions_remaining ?? undefined,
 })
 
 export const mapFlag = (f: ApiRedFlag): RedFlag => ({
@@ -453,15 +463,25 @@ const mapProgram = (p: ApiProgram): Program => ({
 /** مكتبة البرامج بوحداتها كما يحفظها الخادم — مصدر المعاينة والتحرير */
 export const listProgramLibrary = (): Promise<ApiProgram[]> =>
   API_MOCK
-    ? wait(mock.programs.map(p => ({ id: p.id, name: p.title, is_core: p.kind === 'أساسي', modules_count: p.modules, modules: [] })))
+    ? wait(mock.programs.map(p => ({
+      id: p.id,
+      name: p.title,
+      is_core: p.kind === 'أساسي',
+      therapeutic_category_id: demoCategory.id,
+      therapeutic_category: demoCategory,
+      modules_count: p.modules,
+      modules: [],
+    })))
     : fetchPages(page => adminApi.programs({ page }))
 
 export const listPrograms = () =>
   API_MOCK ? wait(mock.programs) : fetchPages(page => adminApi.programs({ page })).then(rows => rows.map(mapProgram))
 
+const demoCategory = { id: 'demo-category-anxiety', key: 'anxiety', name_ar: 'القلق', is_active: true }
+const demoProgramRef = { id: 'demo-program-anxiety', name: 'برنامج القلق التجريبي', therapeutic_category_id: demoCategory.id, archived_at: null }
 const demoPackages: ApiPackage[] = [
-  { id: 'demo-package-1', code: 'demo_starter', name: 'باقة تجريبية قصيرة', description: 'عرض تجريبي محلي فقط', price: '100.00', number_of_sessions: 4, duration_days: 30, daily_sessions_quota: 1, is_published: true, published_at: '2026-01-01T00:00:00Z' },
-  { id: 'demo-package-2', code: 'demo_draft', name: 'مسودة باقة تجريبية', description: null, price: '180.00', number_of_sessions: 8, duration_days: 60, daily_sessions_quota: 1, is_published: false, published_at: null },
+  { id: 'demo-package-1', code: 'demo_starter', name: 'باقة تجريبية قصيرة', description: 'عرض تجريبي محلي فقط', price: '100.00', program_id: demoProgramRef.id, therapeutic_category_id: demoCategory.id, program: demoProgramRef, therapeutic_category: demoCategory, number_of_sessions: 4, duration_days: 30, daily_sessions_quota: 1, is_published: true, published_at: '2026-01-01T00:00:00Z' },
+  { id: 'demo-package-2', code: 'demo_draft', name: 'مسودة باقة تجريبية', description: null, price: '180.00', program_id: demoProgramRef.id, therapeutic_category_id: demoCategory.id, program: demoProgramRef, therapeutic_category: demoCategory, number_of_sessions: 8, duration_days: 60, daily_sessions_quota: 1, is_published: false, published_at: null },
 ]
 
 /** كتالوج الباقات الإداري كما يحفظه الخادم؛ الحالة تنبع من is_published فقط. */
@@ -519,6 +539,12 @@ export const listFaqs = (): Promise<ApiFaq[]> =>
     { id: 'F-1', question: 'كيف أرفع إيصال الحوالة؟', answer: 'من صفحة الاشتراك اختر رفع الإيصال.', is_published: true },
     { id: 'F-2', question: 'متى تُفعّل الباقة؟', answer: 'بعد مراجعة الإيصال خلال 24 ساعة.', is_published: false },
   ]) : fetchPages(page => adminApi.faqs({ page }))
+
+/** read-model دورة الرعاية الإدارية؛ لا يوجد بديل mock لهذا العقد في live mode. */
+export const getPatientCareLifecycle = async (id: string) => {
+  if (API_MOCK) throw new Error('لا تتوفر دورة الرعاية الحقيقية في وضع العرض التجريبي.')
+  return (await adminApi.patientCareLifecycle(id)).data
+}
 
 export const getPatient = (id?: string | null): Promise<(Patient & { therapistName?: string | null }) | null> => {
   if (!id) return wait(null)

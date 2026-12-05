@@ -2,16 +2,17 @@ import { useSearchParams } from 'react-router-dom'
 import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { getPatient, listRedFlags } from '../services/data'
+import { getPatient, getPatientCareLifecycle, listRedFlags } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
 import { API_MOCK } from '../api/client'
 import { Badge, Btn, Card, DataState, PageHeader, ProgressBar } from '../components/ui'
 import Icon from '../components/Icon'
 import { formatAdminDate } from '../lib/format-date'
 import { complianceDisplay } from '../lib/compliance'
+import { CareLifecycleSummary } from '../components/CareLifecycleSummary'
 import { redFlagPriority } from '../lib/red-flag-label'
 
-const TABS = ['بيانات الحساب', 'المعالج والبرنامج', 'التقدم العلاجي', 'سجل المزاج', 'الجلسات', 'التحذيرات', 'المستندات']
+const TABS = ['بيانات الحساب', 'دورة الرعاية', 'المعالج والبرنامج', 'التقدم العلاجي', 'سجل المزاج', 'الجلسات', 'التحذيرات', 'المستندات']
 /** تبويبات سريرية — مخفية عن Admin */
 const CLINICAL_TABS = new Set(['التقدم العلاجي', 'سجل المزاج', 'الجلسات', 'التحذيرات'])
 
@@ -39,6 +40,11 @@ export default function PatientProfile() {
   const current = loaded?.patientId === patientId ? loaded : undefined
   const p = current?.patient
   const patientLoading = loadingPatient || (loaded !== undefined && current === undefined && !patientError)
+  const { data: lifecycle, loading: lifecycleLoading, error: lifecycleError, reload: reloadLifecycle } = useAsync(
+    () => patientId && !API_MOCK ? getPatientCareLifecycle(patientId) : Promise.resolve(null),
+    [patientId],
+    { interval: 0 },
+  )
   const redFlagAccess = role ? access(role, 'red-flags') : { level: 'denied' as const }
   const canListRedFlags = redFlagAccess.level === 'full'
   const { data: flagData, loading: flagsLoading, error: flagsError, reload: reloadFlags } = useAsync(
@@ -114,6 +120,18 @@ export default function PatientProfile() {
               <Field k="الاشتراك" v={p.subscription} />
               <Field k="آخر نشاط" v={formatAdminDate(p.lastActivity)} />
               {!limited && <Field k="الالتزام" v={complianceDisplay(p).text} />}
+            </div>
+          )}
+          {tabs[tab] === 'دورة الرعاية' && (
+            <div className="space-y-3">
+              {API_MOCK
+                ? <p className="text-[14px] text-[#657381]">دورة الرعاية الحقيقية غير متاحة في وضع العرض التجريبي؛ لا يُستخدم mock كبديل في live mode.</p>
+                : (
+                  <>
+                    <DataState loading={lifecycleLoading} error={lifecycleError} hasData={lifecycle !== undefined} empty={lifecycle === null} emptyMessage="لا توجد دورة رعاية لهذا المريض بعد." onRetry={reloadLifecycle} />
+                    {lifecycle && <CareLifecycleSummary lifecycle={lifecycle} />}
+                  </>
+                )}
             </div>
           )}
           {tabs[tab] === 'المعالج والبرنامج' && (

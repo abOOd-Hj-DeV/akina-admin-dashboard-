@@ -51,6 +51,14 @@ export interface Payment {
   date: string
   receipt?: string
   status: 'قيد المراجعة' | 'تحت المراجعة' | 'تمت الموافقة' | 'مرفوض'
+  packageName?: string
+  programName?: string
+  categoryName?: string
+  subscriptionStatus?: string
+  enrollmentStatus?: string
+  sessionsTotal?: number
+  sessionsUsed?: number
+  sessionsRemaining?: number
 }
 
 export interface RedFlag {

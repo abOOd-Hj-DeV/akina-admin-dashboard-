@@ -4,7 +4,7 @@ import type { LaravelPaginator, Page } from './client'
 import type {
   ApiAdminPatient, ApiAdminPatientDetail, ApiAdminTherapist, ApiAdminTherapistDetail, ApiAdminUser,
   ApiAuditEntry, ApiClinicalReport, ApiDocument, ApiFaq, ApiFinanceSummary, ApiOverview, ApiPayment, ReportPeriod,
-  ApiEmergencyResources, ApiPackage, ApiProgram, ApiProgramModule, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
+  ApiCareLifecycle, ApiEmergencyResources, ApiPackage, ApiPaymentReviewResponse, ApiProgram, ApiProgramModule, ApiRedFlag, ApiRedFlagAssignee, ApiRedFlagCounts, ApiRedFlagStats, ApiSupportTicket, ApiTherapeuticCategory, ApiTherapistSwitch, ApiWithdrawal, CreateUserBody,
   PackageWriteBody, TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
 
@@ -34,6 +34,7 @@ export const adminApi = {
   patients: (f: { search?: string; therapist_id?: string; unassigned?: boolean; safety_flag?: boolean; compliance_level?: string; is_active?: boolean; page?: number; per_page?: number } = {}) =>
     api.get<Page<ApiAdminPatient>>(`/api/v1/admin/patients${qs(f)}`),
   patient: (id: string) => api.get<{ data: ApiAdminPatientDetail }>(`/api/v1/admin/patients/${id}`),
+  patientCareLifecycle: (id: string) => api.get<{ data: ApiCareLifecycle }>(`/api/v1/admin/patients/${id}/care-lifecycle`),
 
   therapists: (f: { lifecycle_state?: TherapistLifecycle; q?: string; page: number; per_page?: number }) =>
     api.get<Required<Page<ApiAdminTherapist>> & { meta?: { can_invite?: boolean } }>(`/api/v1/admin/therapists${qs(f)}`),
@@ -50,7 +51,7 @@ export const adminApi = {
   payments: (f: { page?: number; status?: 'pending' | 'approved' | 'rejected' | 'all'; per_page?: number } = {}) =>
     api.get<Page<ApiPayment>>(`/api/v1/admin/payments${qs(f)}`),
   reviewPayment: (id: string, action: 'approve' | 'reject', note?: string) =>
-    api.post(`/api/v1/admin/payments/${id}/review`, { action, note }, true),
+    api.post<ApiPaymentReviewResponse>(`/api/v1/admin/payments/${id}/review`, { action, note }, true),
 
   // السحوبات — المدير والمدير الرئيسي
   withdrawals: (page?: number, status?: WithdrawalStatus) =>
@@ -82,11 +83,19 @@ export const adminApi = {
     body: { decision: 'reactivate' | 'keep_hold' | 'close'; note: string },
   ) => api.post<{ message: string; data: ApiRedFlag }>(`/api/v1/admin/red-flags/${id}/decision`, body),
 
+  // التصنيفات العلاجية — وفق عقد دورة الرعاية
+  therapeuticCategories: (f: { include_inactive?: boolean } = {}) =>
+    api.get<{ data: ApiTherapeuticCategory[] }>(`/api/v1/admin/therapeutic-categories${qs(f)}`),
+  createTherapeuticCategory: (body: { key: string; name_ar: string; name_en?: string | null }) =>
+    api.post<{ message: string; data: ApiTherapeuticCategory }>('/api/v1/admin/therapeutic-categories', body, true),
+  updateTherapeuticCategory: (id: string, body: Partial<{ name_ar: string; name_en: string | null; is_active: boolean }>) =>
+    api.put<{ message: string; data: ApiTherapeuticCategory }>(`/api/v1/admin/therapeutic-categories/${id}`, body),
+
   // البرامج — + clinical_supervisor
   programs: (f: { page?: number } = {}) => api.get<Page<ApiProgram>>(`/api/v1/admin/programs${qs(f)}`),
-  createProgram: (body: { name: string; description: string; is_core?: boolean }) =>
+  createProgram: (body: { name: string; description: string; is_core?: boolean; therapeutic_category_id: string }) =>
     api.post<{ message: string; program: ApiProgram }>('/api/v1/admin/programs', body, true),
-  updateProgram: (id: string, body: Partial<{ name: string; description: string; is_core: boolean }>) =>
+  updateProgram: (id: string, body: Partial<{ name: string; description: string; is_core: boolean; therapeutic_category_id: string }>) =>
     api.put<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}`, body),
   archiveProgram: (id: string) =>
     api.post<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}/archive`, {}),

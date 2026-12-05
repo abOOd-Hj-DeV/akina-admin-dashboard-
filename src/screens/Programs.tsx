@@ -3,8 +3,9 @@ import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
 import { API_MOCK, ApiError } from '../api/client'
 import { adminApi } from '../api/admin'
-import type { ApiProgram, ApiProgramModule } from '../api/types'
+import type { ApiProgram, ApiProgramModule, ApiTherapeuticCategory } from '../api/types'
 import { listProgramLibrary } from '../services/data'
+import { entityLabel, isLegacyCategoryKey, isLegacyProgram } from '../lib/care-lifecycle'
 import { useAsync } from '../hooks/useAsync'
 import { Badge, Btn, Card, DataState, PageHeader } from '../components/ui'
 
@@ -22,7 +23,39 @@ const reason = (e: unknown) => {
 
 type Panel = { id: string; mode: 'preview' | 'edit' } | null
 type ModuleDraft = { title: string; description: string; body: string }
+type ProgramDraft = { name: string; description: string; is_core: boolean; therapeutic_category_id: string }
 const emptyModule: ModuleDraft = { title: '', description: '', body: '' }
+const emptyProgramDraft: ProgramDraft = { name: '', description: '', is_core: false, therapeutic_category_id: '' }
+
+const categoryIsAssignable = (category?: ApiTherapeuticCategory) =>
+  !!category?.is_active && !isLegacyCategoryKey(category.key)
+
+const programCategory = (program: ApiProgram, categories: ApiTherapeuticCategory[]) =>
+  program.therapeutic_category ?? categories.find(category => category.id === program.therapeutic_category_id) ?? null
+
+function CategorySelect({ value, categories, onChange }: {
+  value: string
+  categories: ApiTherapeuticCategory[]
+  onChange: (value: string) => void
+}) {
+  return (
+    <label className="block text-[12px] font-medium text-[#657381]">الوسم العلاجي
+      <select
+        aria-label="الوسم العلاجي"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        className={`${field} mt-1`}
+      >
+        <option value="">اختر الوسم العلاجي</option>
+        {categories.map(category => (
+          <option key={category.id} value={category.id} disabled={!categoryIsAssignable(category)}>
+            {category.name_ar}{!category.is_active ? ' — غير فعال' : isLegacyCategoryKey(category.key) ? ' — legacy غير قابل للتعيين' : ''}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
 
 /** مكتبة البرامج: المشرف السريري + المدير الرئيسي كتابة، المدير قراءة فقط (والخادم يفرض ذلك) */
 export default function Programs() {
@@ -31,11 +64,17 @@ export default function Programs() {
   const canWrite = a.level === 'full' && !API_MOCK
   const { data, loading, error, reload } = useAsync(listProgramLibrary)
   const programs = data ?? []
+  const { data: categoryData, loading: categoriesLoading, error: categoriesError, reload: reloadCategories } = useAsync(
+    () => canWrite ? adminApi.therapeuticCategories({ include_inactive: true }).then(response => response.data) : Promise.resolve([]),
+    [canWrite],
+    { interval: 0 },
+  )
+  const categories = categoryData ?? []
 
   const [panel, setPanel] = useState<Panel>(null)
   const [creating, setCreating] = useState(false)
-  const [draft, setDraft] = useState({ name: '', description: '', is_core: false })
-  const [programDraft, setProgramDraft] = useState({ name: '', description: '' })
+  const [draft, setDraft] = useState<ProgramDraft>(emptyProgramDraft)
+  const [programDraft, setProgramDraft] = useState<ProgramDraft>(emptyProgramDraft)
   const [moduleDrafts, setModuleDrafts] = useState<Record<string, ModuleDraft>>({})
   const [newModule, setNewModule] = useState<ModuleDraft>(emptyModule)
   const [saving, setSaving] = useState(false)
@@ -59,8 +98,10 @@ export default function Programs() {
     }
   }
 
+  const validCategory = (id: string) => categories.some(category => category.id === id && categoryIsAssignable(category))
+
   const openEdit = (p: ApiProgram) => {
-    setProgramDraft({ name: p.name, description: p.description ?? '' })
+    setProgramDraft({ name: p.name, description: p.description ?? '', is_core: p.is_core, therapeutic_category_id: p.therapeutic_category_id ?? '' })
     setModuleDrafts({})
     setNewModule(emptyModule)
     setPanel({ id: p.id, mode: 'edit' })
@@ -77,16 +118,27 @@ export default function Programs() {
 
   const create = () => {
     if (!draft.name.trim() || !draft.description.trim()) return setErr('اسم البرنامج ووصفه مطلوبان.')
+    if (!validCategory(draft.therapeutic_category_id)) return setErr('اختر وسمًا علاجيًا فعالًا؛ لا يمكن إنشاء برنامج بوسم legacy_unmapped أو غير فعال.')
     void run(
-      () => adminApi.createProgram({ name: draft.name.trim(), description: draft.description.trim(), is_core: draft.is_core }),
+      () => adminApi.createProgram({
+        name: draft.name.trim(),
+        description: draft.description.trim(),
+        is_core: draft.is_core,
+        therapeutic_category_id: draft.therapeutic_category_id,
+      }),
       'تم إنشاء البرنامج وحفظه على الخادم.',
-      () => { setDraft({ name: '', description: '', is_core: false }); setCreating(false) },
+      () => { setDraft(emptyProgramDraft); setCreating(false) },
     )
   }
   const saveProgram = (p: ApiProgram) => {
     if (!programDraft.name.trim() || !programDraft.description.trim()) return setErr('اسم البرنامج ووصفه مطلوبان.')
+    if (!validCategory(programDraft.therapeutic_category_id)) return setErr('اختر وسمًا علاجيًا فعالًا قبل حفظ البرنامج.')
     void run(
-      () => adminApi.updateProgram(p.id, { name: programDraft.name.trim(), description: programDraft.description.trim() }),
+      () => adminApi.updateProgram(p.id, {
+        name: programDraft.name.trim(),
+        description: programDraft.description.trim(),
+        therapeutic_category_id: programDraft.therapeutic_category_id,
+      }),
       'تم حفظ بيانات البرنامج على الخادم.',
     )
   }
@@ -134,6 +186,7 @@ export default function Programs() {
       />
       {notice && <p role="status" className="mb-3 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-[13px] text-green-800">{notice}</p>}
       {err && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-700">{err}</p>}
+      {canWrite && <DataState loading={categoriesLoading} error={categoriesError} hasData={categoryData !== undefined} onRetry={reloadCategories} />}
       {canWrite && archivedSession.filter(a => !programs.some(p => p.id === a.id)).map(a => (
         <div key={a.id} className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-[13px] text-amber-800">
           <span>أُرشف «{a.name}» في هذه الجلسة. لا يوفر الخادم قائمة للبرامج المؤرشفة بعد التحديث، لذلك تتوفر الاستعادة هنا فقط للبرنامج الذي أرشفته للتو.</span>
@@ -144,6 +197,7 @@ export default function Programs() {
         <Card className="mb-4 space-y-3">
           <input aria-label="اسم البرنامج" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} placeholder="اسم البرنامج" maxLength={120} className={field} />
           <textarea aria-label="وصف البرنامج" value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder="وصف البرنامج" rows={3} className={field} />
+          <CategorySelect value={draft.therapeutic_category_id} categories={categories} onChange={therapeutic_category_id => setDraft({ ...draft, therapeutic_category_id })} />
           <label className="flex items-center gap-2 text-[13px] text-[#657381]">
             <input type="checkbox" checked={draft.is_core} onChange={e => setDraft({ ...draft, is_core: e.target.checked })} /> برنامج أساسي (Core)
           </label>
@@ -169,7 +223,10 @@ export default function Programs() {
                   <span className="text-[16px] font-bold text-[#0a0a0a]">{p.name}</span>
                   <Badge tone={p.is_core ? 'teal' : 'purple'}>{p.is_core ? 'أساسي' : 'اختياري'}</Badge>
                 </div>
-                <div className="mt-1 text-[12px] text-[#657381]">{p.modules_count ?? modules.length} وحدة</div>
+                <div className="mt-1 text-[12px] text-[#657381]">
+                  {p.modules_count ?? modules.length} وحدة — الوسم: {entityLabel(programCategory(p, categories))}
+                  {isLegacyProgram({ therapeutic_category_id: p.therapeutic_category_id, therapeutic_category: programCategory(p, categories) }) && <Badge tone="amber">legacy_unmapped</Badge>}
+                </div>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Btn tone="ghost" className="px-3 py-1.5 text-[12px]" onClick={() => toggle(p, 'preview')}>معاينة الوحدات</Btn>
                   {canWrite && (
@@ -199,6 +256,7 @@ export default function Programs() {
                     <div className="space-y-2">
                       <input aria-label="اسم البرنامج" value={programDraft.name} onChange={e => setProgramDraft({ ...programDraft, name: e.target.value })} maxLength={120} className={field} />
                       <textarea aria-label="وصف البرنامج" value={programDraft.description} onChange={e => setProgramDraft({ ...programDraft, description: e.target.value })} rows={2} className={field} />
+                      <CategorySelect value={programDraft.therapeutic_category_id} categories={categories} onChange={therapeutic_category_id => setProgramDraft({ ...programDraft, therapeutic_category_id })} />
                       <Btn tone="green" disabled={saving} className="px-3 py-1.5 text-[12px]" onClick={() => saveProgram(p)}>حفظ بيانات البرنامج</Btn>
                     </div>
                     {modules.map((m, i) => {

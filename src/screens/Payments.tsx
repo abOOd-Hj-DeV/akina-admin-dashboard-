@@ -1,11 +1,15 @@
 import { useCallback, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { access } from '../auth/permissions'
-import { getFinanceSummary, getPaymentProof, listPaymentsPage, reviewPayment } from '../services/data'
+import { getFinanceSummary, getPatientCareLifecycle, getPaymentProof, listPaymentsPage, reviewPayment } from '../services/data'
 import { useAsync } from '../hooks/useAsync'
+import { ApiError } from '../api/client'
 import { Badge, Banner, Btn, Card, DataState, DataValue, PageHeader, Pager } from '../components/ui'
 import Icon from '../components/Icon'
 import { formatAdminDate } from '../lib/format-date'
+import type { ApiCareLifecycle } from '../api/types'
+import { CareLifecycleSummary } from '../components/CareLifecycleSummary'
+import { enrollmentStatusLabel, subscriptionStatusLabel } from '../lib/care-lifecycle'
 
 export default function Payments() {
   const { role } = useAuth()
@@ -54,6 +58,8 @@ function PaymentReview() {
   )
   const [done, setDone] = useState<Record<string, 'approved' | 'rejected'>>({})
   const [err, setErr] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [lifecyclePanel, setLifecyclePanel] = useState<{ patientId: string; loading: boolean; data?: ApiCareLifecycle; error?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -72,14 +78,27 @@ function PaymentReview() {
     setErr(null)
     setBusy(true)
     try {
-      await reviewPayment(id, action, reason)
+      const result = await reviewPayment(id, action, reason)
       setProof(null)
+      setNotice(action === 'approve'
+        ? result?.enrollment_id
+          ? `تمت الموافقة وأُنشئت enrollment (${result.enrollment_id}) ضمن استجابة الخادم.`
+          : 'تمت الموافقة؛ لم يرجع الخادم enrollment_id في هذه الاستجابة.'
+        : 'تم تسجيل رفض الحوالة.')
       setDone((d) => ({ ...d, [id]: action === 'approve' ? 'approved' : 'rejected' }))
       setRejecting(null)
       setNote('')
       await reload()
-    } catch {
-      setErr('تعذّرت مراجعة الحوالة. تحقق من حالتها قبل إعادة المحاولة.')
+    } catch (cause) {
+      setNotice(null)
+      if (cause instanceof ApiError) {
+        const details = Object.values(cause.errors ?? {}).flat()
+        setErr(details[0] ?? cause.message ?? (cause.status === 409
+          ? 'تعارض في حالة الحوالة؛ أعد تحميل الطابور قبل القرار.'
+          : 'رفض الخادم مراجعة الحوالة.'))
+      } else {
+        setErr('تعذّرت مراجعة الحوالة. تحقق من حالتها قبل إعادة المحاولة.')
+      }
     } finally {
       setBusy(false)
     }
@@ -102,13 +121,30 @@ function PaymentReview() {
     }
   }
 
+  const toggleLifecycle = async (patientId: string) => {
+    if (lifecyclePanel?.patientId === patientId) {
+      setLifecyclePanel(null)
+      return
+    }
+    setLifecyclePanel({ patientId, loading: true })
+    try {
+      const data = await getPatientCareLifecycle(patientId)
+      setLifecyclePanel(current => current?.patientId === patientId ? { patientId, loading: false, data } : current)
+    } catch {
+      setLifecyclePanel(current => current?.patientId === patientId
+        ? { patientId, loading: false, error: 'تعذّر تحميل دورة الرعاية لهذا المريض.' }
+        : current)
+    }
+  }
+
   const pending = list.filter((p) => p.status !== 'تمت الموافقة' && p.status !== 'مرفوض' && !done[p.id])
 
   return (
     <>
       <PageHeader title="مراجعة الحوالات" />
+      {notice && <p role="status" className="mb-3 rounded-xl border border-green-200 bg-green-50 px-4 py-2 text-[13px] text-green-800">{notice}</p>}
       {err && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-700">{err}</p>}
-      <Banner tone="amber"><Icon name="clock" size={14} className="ms-1 inline" /> متوسط وقت التحقق: 12 ساعة — <DataValue loading={loading} error={error} value={status === 'pending' ? (current?.total ?? 0) : pending.length} /> حوالة بانتظار المراجعة</Banner>
+      <Banner tone="amber"><Icon name="clock" size={14} className="ms-1 inline" /> طابور المراجعة اليدوية — <DataValue loading={loading} error={error} value={status === 'pending' ? (current?.total ?? 0) : pending.length} /> حوالة بانتظار المراجعة</Banner>
 
       <div className="mb-4 flex flex-wrap items-center gap-3 text-[13px] text-[#657381]">
         <label>حالة الدفع
@@ -138,11 +174,18 @@ function PaymentReview() {
                     {state === 'approved' ? 'تمت الموافقة' : state === 'rejected' ? 'مرفوض' : p.status}
                   </Badge>
                 </div>
-                <div className="mt-1 flex gap-4 text-[14px] text-[#657381]">
+                <div className="mt-1 flex flex-wrap gap-4 text-[14px] text-[#657381]">
                   <bdi className="font-bold text-[#135e66]">{p.amount}{' '}{p.currency || financeSummary?.currency}</bdi>
                   <span>{p.plan}</span>
                   <span>{formatAdminDate(p.date)}</span>
+                  {p.packageName && <span>الباقة: {p.packageName}</span>}
+                  {p.programName && <span>البرنامج: {p.programName}</span>}
+                  {p.categoryName && <span>الوسم: {p.categoryName}</span>}
+                  {p.subscriptionStatus && <span>الاشتراك: {subscriptionStatusLabel(p.subscriptionStatus)}</span>}
+                  {p.enrollmentStatus && <span>enrollment: {enrollmentStatusLabel(p.enrollmentStatus)}</span>}
+                  {p.sessionsTotal != null && <span>الجلسات: {p.sessionsUsed ?? 0}/{p.sessionsTotal}{p.sessionsRemaining != null ? ` — المتبقي ${p.sessionsRemaining}` : ''}</span>}
                   {receipt && <Btn tone="ghost" disabled={busy} onClick={() => void showProof(p.id, receipt)}>عرض الإيصال</Btn>}
+                  <Btn tone="ghost" disabled={busy} onClick={() => void toggleLifecycle(p.patientId)}>دورة الرعاية</Btn>
                 </div>
               </div>
               {status === 'pending' && !state && p.status !== 'تمت الموافقة' && p.status !== 'مرفوض' && (
@@ -157,6 +200,13 @@ function PaymentReview() {
               )}
               {proof?.paymentId === p.id && (
                 <ProofPreview blob={proof.blob} paymentId={p.id} patientName={p.patientName} onClose={() => setProof(null)} />
+              )}
+              {lifecyclePanel && lifecyclePanel.patientId === p.patientId && (
+                <section aria-label={`دورة الرعاية — ${p.patientName}`} className="w-full space-y-2 border-t border-line-strong pt-3">
+                  {lifecyclePanel.loading && <p className="text-[13px] text-[#657381]">جار تحميل دورة الرعاية…</p>}
+                  {lifecyclePanel.error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{lifecyclePanel.error}</p>}
+                  {lifecyclePanel.data && <CareLifecycleSummary lifecycle={lifecyclePanel.data} />}
+                </section>
               )}
               {rejecting === p.id && (
                 <form className="w-full space-y-2" onSubmit={e => { e.preventDefault(); void act(p.id, 'reject') }}>

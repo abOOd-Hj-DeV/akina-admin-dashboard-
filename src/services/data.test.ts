@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ audit: vi.fn(), patients: vi.fn(), tickets: vi.fn() }))
+const api = vi.hoisted(() => ({ audit: vi.fn(), patients: vi.fn(), tickets: vi.fn(), patientCareLifecycle: vi.fn() }))
 vi.mock('../api/admin', () => ({ adminApi: api }))
 
 const patient = (id: string) => ({
@@ -21,6 +21,7 @@ beforeEach(() => {
   api.patients.mockReset()
   api.audit.mockReset()
   api.tickets.mockReset()
+  api.patientCareLifecycle.mockReset()
 })
 
 afterEach(() => vi.unstubAllEnvs())
@@ -102,6 +103,23 @@ describe('paginated dashboard data', () => {
     actor: { id: 'actor', name: 'Staff', role: 'admin' },
     entity_id: id,
     details: {},
+  })
+
+  it('passes patient care lifecycle through in live mode without substituting fixture data', async () => {
+    const lifecycle = { payment: { status: 'approved' }, red_flags: { open: 0 } }
+    api.patientCareLifecycle.mockResolvedValueOnce({ data: lifecycle })
+    const { getPatientCareLifecycle } = await import('./data')
+
+    await expect(getPatientCareLifecycle('patient-1')).resolves.toBe(lifecycle)
+    expect(api.patientCareLifecycle).toHaveBeenCalledWith('patient-1')
+  })
+
+  it('refuses to fabricate patient care lifecycle in demo mode', async () => {
+    vi.stubEnv('VITE_API_MOCK', 'true')
+    const { getPatientCareLifecycle } = await import('./data')
+
+    await expect(getPatientCareLifecycle('patient-1')).rejects.toThrow('لا تتوفر دورة الرعاية الحقيقية')
+    expect(api.patientCareLifecycle).not.toHaveBeenCalled()
   })
 
   it('limits the activity feed to the first audit page', async () => {
