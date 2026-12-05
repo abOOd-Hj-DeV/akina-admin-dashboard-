@@ -34,20 +34,30 @@ beforeEach(() => {
     if (url === `${payments}?page=1&per_page=5`) return page([row])
     if (url === financeSummary) return Response.json({ data: { currency: 'EUR' } })
     if (url === `/api/v1/files/download/${path}`) return new Response('preview', { headers: { 'Content-Type': 'image/png' } })
-    if (url === `${payments}/${id}/review`) return Response.json({ enrollment_id: 'enrollment-1' })
+    if (url === `${payments}/${id}/review`) {
+      return Response.json({
+        message: 'Payment reviewed.',
+        payment: { ...row, status: 'approved', enrollment_id: 'enrollment-1', reviewed_at: '2026-01-02T00:00:00Z' },
+      })
+    }
     if (url === '/api/v1/admin/patients/patient-1/care-lifecycle') {
       return Response.json({
-        data: {
-          therapist: { full_name: 'المعالج المسؤول' },
-          diagnosis: { therapeutic_category: row.therapeutic_category },
-          current_recommendation: { status: 'accepted', package: row.package, program: row.program, therapeutic_category: row.therapeutic_category },
-          current_subscription: row.subscription,
-          active_enrollment: row.enrollment,
-          sessions: { used: 1, remaining: 1, cancelled: 0 },
-          progress: { percent: 50, completed_modules: 1, total_modules: 2 },
-          red_flags: { open: 0, resolved: 1, safety_flag: false, on_hold: false },
-          payment: { status: 'pending', verification_status: 'pending' },
-        },
+        patient: { id: 'patient-1', full_name: row.patient_name, safety_flag: false, therapist: { id: 'th-1', full_name: 'المعالج المسؤول' } },
+        latest_diagnosis: { id: 'diag-1', status: 'confirmed', severity_text: 'متوسط', category: row.therapeutic_category },
+        recommendations: [{ id: 'rec-1', status: 'accepted', package: row.package, program: row.program, therapeutic_category: row.therapeutic_category }],
+        subscriptions: [{
+          id: 'sub-1', type: 'package', package_id: row.package?.id, program_id: row.program?.id, therapeutic_category_id: row.therapeutic_category?.id,
+          program_name: row.program?.name, category_key: row.therapeutic_category?.key, enrollment_id: 'enrollment-1',
+          verification_status: 'approved', is_active: true, price: row.amount, sessions_total: 2, sessions_used: 1,
+        }],
+        enrollments: [{
+          id: 'enrollment-1', patient_id: 'patient-1', status: 'active', program_id: row.program?.id, program_name: row.program?.name,
+          therapeutic_category_id: row.therapeutic_category?.id, subscription_id: 'sub-1', package_id: row.package?.id, package_name: row.package?.name,
+          sessions_total: 2, sessions_used: 1, sessions_remaining: 1,
+        }],
+        sessions: { total: 2, completed: 1, cancelled: 0 },
+        modules: { started: 2, completed: 1 },
+        red_flags: { open: 0, total: 1 },
       })
     }
     throw new Error('Unexpected request')
@@ -115,7 +125,13 @@ it('closes and revokes the first receipt after approval while another payment re
       { ...row, id: secondId, patient_name: 'مريض آخر', proof_file_path: null },
     ])
     if (url === `/api/v1/files/download/${path}`) return new Response('preview', { headers: { 'Content-Type': 'image/png' } })
-    if (url === `${payments}/${id}/review`) { firstApproved = true; return Response.json({ enrollment_id: 'enrollment-1' }) }
+    if (url === `${payments}/${id}/review`) {
+      firstApproved = true
+      return Response.json({
+        message: 'Payment reviewed.',
+        payment: { ...row, status: 'approved', enrollment_id: 'enrollment-1', reviewed_at: '2026-01-02T00:00:00Z' },
+      })
+    }
     throw new Error(`Unexpected request ${url}`)
   })
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:first-receipt')

@@ -34,7 +34,7 @@ export const adminApi = {
   patients: (f: { search?: string; therapist_id?: string; unassigned?: boolean; safety_flag?: boolean; compliance_level?: string; is_active?: boolean; page?: number; per_page?: number } = {}) =>
     api.get<Page<ApiAdminPatient>>(`/api/v1/admin/patients${qs(f)}`),
   patient: (id: string) => api.get<{ data: ApiAdminPatientDetail }>(`/api/v1/admin/patients/${id}`),
-  patientCareLifecycle: (id: string) => api.get<{ data: ApiCareLifecycle }>(`/api/v1/admin/patients/${id}/care-lifecycle`),
+  patientCareLifecycle: (id: string) => api.get<ApiCareLifecycle | { data?: ApiCareLifecycle | null }>(`/api/v1/admin/patients/${id}/care-lifecycle`),
 
   therapists: (f: { lifecycle_state?: TherapistLifecycle; q?: string; page: number; per_page?: number }) =>
     api.get<Required<Page<ApiAdminTherapist>> & { meta?: { can_invite?: boolean } }>(`/api/v1/admin/therapists${qs(f)}`),

@@ -25,22 +25,29 @@ function Item({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-const yesNo = (value?: boolean | null) => value == null ? '—' : value ? 'نعم' : 'لا'
+const yesNo = (value?: boolean | null) => value == null ? null : value ? 'نعم' : 'لا'
+const hasValue = (value: ReactNode) => typeof value === 'string'
+  ? value.trim() !== '' && value.trim() !== '—'
+  : value !== null && value !== undefined && value !== false
+const textOrNull = (value: string) => value.trim() === '' || value.trim() === '—' ? null : value
 
 /** عرض read-only لدورة الرعاية كما يوفرها endpoint الإدارة؛ لا يعرض رسائل أو محتوى سريري حر. */
 export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycle }) {
-  const diagnosis = lifecycle.diagnosis
+  const diagnosis = lifecycle.diagnosis ?? lifecycle.latest_diagnosis
   const recommendation = currentRecommendation(lifecycle)
   const subscription = currentSubscription(lifecycle)
   const enrollment = currentEnrollment(lifecycle)
   const pkg = enrollment?.package ?? subscription?.package ?? recommendation?.selected_package ?? recommendation?.package
   const program = enrollment?.program ?? subscription?.program ?? recommendation?.program
   const category = enrollment?.therapeutic_category ?? subscription?.therapeutic_category
-    ?? recommendation?.therapeutic_category ?? diagnosis?.therapeutic_category
+    ?? recommendation?.therapeutic_category ?? diagnosis?.therapeutic_category ?? diagnosis?.category
   const sessionsTotal = enrollment?.sessions_total ?? subscription?.sessions_total ?? pkg?.number_of_sessions
+  const sessionsRegistryTotal = lifecycle.sessions?.total
   const sessionsUsed = enrollment?.sessions_used ?? subscription?.sessions_used ?? lifecycle.sessions?.used
   const sessionsRemaining = enrollment?.sessions_remaining ?? subscription?.sessions_remaining ?? lifecycle.sessions?.remaining
+  const sessionsCompleted = lifecycle.sessions?.completed
   const sessionsCancelled = lifecycle.sessions?.cancelled
+  const sessionsUpcoming = lifecycle.sessions?.upcoming
   const progressPercent = enrollment?.progress_percent ?? lifecycle.progress?.percent
   const modulesCompleted = enrollment?.modules_completed ?? lifecycle.progress?.completed_modules
   const modulesTotal = enrollment?.modules_total ?? lifecycle.progress?.total_modules
@@ -51,6 +58,60 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
   const flags = lifecycle.red_flags
   const programOnly = isProgramOnlyPackage(pkg?.number_of_sessions)
 
+  const diagnosisText = [
+    textOrNull(entityLabel(category)),
+    diagnosis?.severity_text?.trim() || null,
+  ].filter(Boolean).join(' — ')
+  const recommendationText = [
+    recommendation ? textOrNull(recommendationStatusLabel(recommendation.status)) : null,
+    recommendation?.selected_package || recommendation?.package ? textOrNull(packageLabel(recommendation.selected_package ?? recommendation.package)) : null,
+  ].filter(Boolean).join(' — ')
+  const packageText = [
+    pkg ? textOrNull(packageLabel(pkg)) : null,
+    pkg?.number_of_sessions != null ? `${pkg.number_of_sessions} جلسة` : null,
+  ].filter(Boolean).join(' — ')
+  const paymentText = [
+    paymentStatus ? textOrNull(subscriptionStatusLabel(paymentStatus)) : null,
+    price != null ? String(price) : null,
+  ].filter(Boolean).join(' — ')
+  const enrollmentText = [
+    enrollment?.status ? textOrNull(enrollmentStatusLabel(enrollment.status)) : null,
+    enrollment?.id ?? null,
+  ].filter(Boolean).join(' — ')
+  const sessionParts = [
+    sessionsUsed != null ? `المستخدمة/غير الملغاة ${countLabel(sessionsUsed)}` : null,
+    sessionsTotal != null ? `المخصصة ${countLabel(sessionsTotal)}` : null,
+    sessionsRegistryTotal != null ? `إجمالي السجل ${countLabel(sessionsRegistryTotal)}` : null,
+    sessionsRemaining != null ? `المتبقي ${countLabel(sessionsRemaining)}` : null,
+    sessionsCompleted != null ? `المكتملة ${countLabel(sessionsCompleted)}` : null,
+    sessionsCancelled != null ? `الملغاة ${countLabel(sessionsCancelled)}` : null,
+    sessionsUpcoming != null ? `القادمة ${countLabel(sessionsUpcoming)}` : null,
+  ].filter(Boolean).join(' — ')
+  const modulesValue = progressPercent != null || modulesCompleted != null || modulesTotal != null
+    ? <span className="inline-flex items-center gap-2"><ProgressBar value={progressPercent ?? 0} /> {countLabel(modulesCompleted)}/{countLabel(modulesTotal)}</span>
+    : null
+  const flagsText = [
+    flags?.open != null ? `مفتوحة ${countLabel(flags.open)}` : null,
+    flags?.resolved != null ? `محلولة ${countLabel(flags.resolved)}` : null,
+    yesNo(flags?.safety_flag) != null ? `safety flag: ${yesNo(flags?.safety_flag)}` : null,
+  ].filter(Boolean).join(' — ')
+  const completionText = completedAt ? formatAdminDate(completedAt) : enrollment?.status ? textOrNull(enrollmentStatusLabel(enrollment.status)) : null
+
+  const items: Array<{ label: string; value: ReactNode }> = [
+    { label: 'الوسم العلاجي/التشخيص', value: diagnosisText },
+    { label: 'التوصية الحالية', value: recommendationText },
+    { label: 'البرنامج', value: textOrNull(entityLabel(program)) },
+    { label: 'الباقة', value: packageText },
+    { label: 'الاشتراك/الدفع', value: paymentText },
+    { label: 'حالة enrollment', value: enrollmentText },
+    { label: 'الجلسات', value: sessionParts },
+    { label: 'تقدم الوحدات', value: modulesValue },
+    { label: 'اكتمال البرنامج', value: completionText },
+    { label: 'التحذيرات/الأمان', value: flagsText },
+    { label: 'المعالج', value: lifecycle.therapist?.full_name?.trim() || lifecycle.patient?.therapist?.full_name?.trim() || null },
+    { label: 'نسبة التقدم', value: progressPercent != null ? percentLabel(progressPercent) : null },
+  ].filter(item => hasValue(item.value))
+
   return (
     <div data-care-lifecycle className="space-y-3">
       <div className="flex flex-wrap gap-2 text-[12px]">
@@ -59,26 +120,7 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
         {flags?.on_hold && <Badge tone="red">إيقاف أمان فعال</Badge>}
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <Item label="الوسم العلاجي/التشخيص" value={`${entityLabel(category)}${diagnosis?.severity_text ? ` — ${diagnosis.severity_text}` : ''}`} />
-        <Item label="التوصية الحالية" value={`${recommendationStatusLabel(recommendation?.status)}${recommendation?.selected_package || recommendation?.package ? ` — ${packageLabel(recommendation?.selected_package ?? recommendation?.package)}` : ''}`} />
-        <Item label="البرنامج" value={entityLabel(program)} />
-        <Item label="الباقة" value={`${packageLabel(pkg)}${pkg?.number_of_sessions != null ? ` — ${pkg.number_of_sessions} جلسة` : ''}`} />
-        <Item label="الاشتراك/الدفع" value={`${subscriptionStatusLabel(paymentStatus)}${price != null ? ` — ${price}` : ''}`} />
-        <Item label="حالة enrollment" value={`${enrollmentStatusLabel(enrollment?.status)}${enrollment?.id ? ` — ${enrollment.id}` : ''}`} />
-        <Item
-          label="الجلسات"
-          value={`المستخدمة ${countLabel(sessionsUsed)} / الإجمالي ${countLabel(sessionsTotal)} — المتبقي ${countLabel(sessionsRemaining)} — الملغاة ${countLabel(sessionsCancelled)}`}
-        />
-        <Item
-          label="تقدم الوحدات"
-          value={progressPercent == null && modulesCompleted == null
-            ? '—'
-            : <span className="inline-flex items-center gap-2"><ProgressBar value={progressPercent ?? 0} /> {countLabel(modulesCompleted)}/{countLabel(modulesTotal)}</span>}
-        />
-        <Item label="اكتمال البرنامج" value={completedAt ? formatAdminDate(completedAt) : enrollmentStatusLabel(enrollment?.status)} />
-        <Item label="التحذيرات/الأمان" value={`مفتوحة ${countLabel(flags?.open)} — محلولة ${countLabel(flags?.resolved)} — safety flag: ${yesNo(flags?.safety_flag)}`} />
-        <Item label="المعالج" value={lifecycle.therapist?.full_name?.trim() || '—'} />
-        <Item label="نسبة التقدم" value={percentLabel(progressPercent)} />
+        {items.map(item => <Item key={item.label} label={item.label} value={item.value} />)}
       </div>
     </div>
   )

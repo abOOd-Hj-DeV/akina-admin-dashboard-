@@ -105,12 +105,30 @@ describe('paginated dashboard data', () => {
     details: {},
   })
 
-  it('passes patient care lifecycle through in live mode without substituting fixture data', async () => {
-    const lifecycle = { payment: { status: 'approved' }, red_flags: { open: 0 } }
-    api.patientCareLifecycle.mockResolvedValueOnce({ data: lifecycle })
+  it('normalizes the real bare patient care lifecycle read-model in live mode without substituting fixture data', async () => {
+    const lifecycle = {
+      patient: { id: 'patient-1', full_name: 'مريض', safety_flag: false, therapist: { id: 'th-1', full_name: 'معالج' } },
+      latest_diagnosis: { id: 'diag-1', severity_text: 'متوسط', category: { id: 'cat-1', key: 'depression', name_ar: 'الاكتئاب' } },
+      recommendations: [{ id: 'rec-1', status: 'accepted', package: { id: 'pkg-1', name: 'باقة', number_of_sessions: 2 }, program: { id: 'prog-1', name: 'برنامج' }, therapeutic_category: { id: 'cat-1', key: 'depression', name_ar: 'الاكتئاب' } }],
+      subscriptions: [{ id: 'sub-1', package_id: 'pkg-1', program_id: 'prog-1', therapeutic_category_id: 'cat-1', enrollment_id: 'enr-1', verification_status: 'approved', is_active: true, sessions_total: 2, sessions_used: 1 }],
+      enrollments: [{ id: 'enr-1', status: 'active', program_id: 'prog-1', program_name: 'برنامج', subscription_id: 'sub-1', package_id: 'pkg-1', package_name: 'باقة', sessions_total: 2, sessions_used: 1 }],
+      sessions: { total: 2, completed: 1, cancelled: 0 },
+      modules: { started: 2, completed: 1 },
+      red_flags: { open: 0, total: 1 },
+    }
+    api.patientCareLifecycle.mockResolvedValueOnce(lifecycle)
     const { getPatientCareLifecycle } = await import('./data')
 
-    await expect(getPatientCareLifecycle('patient-1')).resolves.toBe(lifecycle)
+    const normalized = await getPatientCareLifecycle('patient-1')
+    expect(normalized).toMatchObject({
+      therapist: { full_name: 'معالج' },
+      diagnosis: { therapeutic_category: { name_ar: 'الاكتئاب' } },
+      current_subscription: { package: { name: 'باقة' }, sessions_remaining: 1 },
+      active_enrollment: { program: { name: 'برنامج' } },
+      progress: { percent: 50, completed_modules: 1, total_modules: 2 },
+      red_flags: { resolved: 1 },
+      payment: { verification_status: 'approved', enrollment_id: 'enr-1' },
+    })
     expect(api.patientCareLifecycle).toHaveBeenCalledWith('patient-1')
   })
 

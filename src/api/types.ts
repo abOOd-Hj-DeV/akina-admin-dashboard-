@@ -101,27 +101,49 @@ export interface ApiCarePackageRef extends ApiCareEntityRef {
   is_published?: boolean | null
 }
 
+export type ApiCareCategoryRef = ApiCareEntityRef | ApiTherapeuticCategory
+
 export interface ApiCareLifecycleSubscription {
   id?: string
+  type?: string | null
   status?: string | null
   verification_status?: string | null
   payment_status?: string | null
+  is_active?: boolean | null
+  package_id?: string | null
+  recommendation_id?: string | null
+  program_id?: string | null
+  therapeutic_category_id?: string | null
+  program_name?: string | null
+  category_key?: string | null
+  enrollment_id?: string | null
   start_date?: string | null
   end_date?: string | null
   price?: string | number | null
   sessions_total?: number | null
   sessions_used?: number | null
   sessions_remaining?: number | null
+  duration_days?: number | null
+  daily_sessions_quota?: number | null
   package?: ApiCarePackageRef | null
   program?: ApiCareEntityRef | null
-  therapeutic_category?: ApiTherapeuticCategory | null
+  therapeutic_category?: ApiCareCategoryRef | null
 }
 
 export interface ApiCareLifecycleEnrollment {
   id?: string
   status?: 'active' | 'completed' | 'cancelled' | 'expired' | string
+  patient_id?: string | null
+  program_id?: string | null
+  therapeutic_category_id?: string | null
+  program_name?: string | null
+  subscription_id?: string | null
+  package_id?: string | null
+  package_name?: string | null
+  recommendation_id?: string | null
   started_at?: string | null
   completed_at?: string | null
+  expires_at?: string | null
   sessions_total?: number | null
   sessions_used?: number | null
   sessions_remaining?: number | null
@@ -130,7 +152,7 @@ export interface ApiCareLifecycleEnrollment {
   modules_total?: number | null
   package?: ApiCarePackageRef | null
   program?: ApiCareEntityRef | null
-  therapeutic_category?: ApiTherapeuticCategory | null
+  therapeutic_category?: ApiCareCategoryRef | null
   subscription?: ApiCareLifecycleSubscription | null
 }
 
@@ -143,20 +165,29 @@ export interface ApiCareLifecycleRecommendation {
   package?: ApiCarePackageRef | null
   selected_package?: ApiCarePackageRef | null
   program?: ApiCareEntityRef | null
-  therapeutic_category?: ApiTherapeuticCategory | null
+  therapeutic_category?: ApiCareCategoryRef | null
+}
+
+export interface ApiCareLifecycleDiagnosis {
+  id?: string
+  status?: string | null
+  severity_text?: string | null
+  created_at?: string | null
+  therapeutic_category_id?: string | null
+  therapeutic_category?: ApiCareCategoryRef | null
+  category?: ApiCareCategoryRef | null
 }
 
 export interface ApiCareLifecycle {
-  patient?: { id?: string; full_name?: string | null; safety_flag?: boolean | null } | null
-  therapist?: { id?: string; full_name?: string | null } | null
-  diagnosis?: {
+  patient?: {
     id?: string
-    status?: string | null
-    severity_text?: string | null
-    created_at?: string | null
-    therapeutic_category_id?: string | null
-    therapeutic_category?: ApiTherapeuticCategory | null
+    full_name?: string | null
+    safety_flag?: boolean | null
+    therapist?: { id?: string; full_name?: string | null } | null
   } | null
+  therapist?: { id?: string; full_name?: string | null } | null
+  diagnosis?: ApiCareLifecycleDiagnosis | null
+  latest_diagnosis?: ApiCareLifecycleDiagnosis | null
   recommendations?: ApiCareLifecycleRecommendation[]
   current_recommendation?: ApiCareLifecycleRecommendation | null
   subscriptions?: ApiCareLifecycleSubscription[]
@@ -171,6 +202,10 @@ export interface ApiCareLifecycle {
     used?: number | null
     remaining?: number | null
   } | null
+  modules?: {
+    started?: number | null
+    completed?: number | null
+  } | null
   progress?: {
     percent?: number | null
     completed_modules?: number | null
@@ -179,6 +214,7 @@ export interface ApiCareLifecycle {
   } | null
   red_flags?: {
     open?: number | null
+    total?: number | null
     resolved?: number | null
     safety_flag?: boolean | null
     on_hold?: boolean | null
@@ -194,6 +230,7 @@ export interface ApiCareLifecycle {
 export interface ApiPayment {
   id: string
   subscription_id: string
+  enrollment_id?: string | null
   therapy_session_id: string | null
   patient_id: string
   patient_name: string
@@ -212,9 +249,14 @@ export interface ApiPayment {
   enrollment?: ApiCareLifecycleEnrollment | null
 }
 
+export interface ApiPaymentReviewPaymentEnvelope {
+  payment?: ApiPayment | null
+  data?: ApiPayment | null
+}
+
 export interface ApiPaymentReviewResponse {
   message?: string
-  payment?: ApiPayment
+  payment?: ApiPayment | ApiPaymentReviewPaymentEnvelope | null
   enrollment_id?: string | null
 }
 

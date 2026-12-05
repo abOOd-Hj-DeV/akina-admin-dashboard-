@@ -6,6 +6,7 @@ import { useAsync } from '../hooks/useAsync'
 import { ApiError } from '../api/client'
 import { Badge, Banner, Btn, Card, DataState, DataValue, PageHeader, Pager } from '../components/ui'
 import Icon from '../components/Icon'
+import { paymentReviewEnrollmentId } from '../lib/care-lifecycle'
 import { formatAdminDate } from '../lib/format-date'
 import type { ApiCareLifecycle } from '../api/types'
 import { CareLifecycleSummary } from '../components/CareLifecycleSummary'
@@ -59,7 +60,7 @@ function PaymentReview() {
   const [done, setDone] = useState<Record<string, 'approved' | 'rejected'>>({})
   const [err, setErr] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [lifecyclePanel, setLifecyclePanel] = useState<{ patientId: string; loading: boolean; data?: ApiCareLifecycle; error?: string } | null>(null)
+  const [lifecyclePanel, setLifecyclePanel] = useState<{ patientId: string; loading: boolean; data?: ApiCareLifecycle | null; error?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -79,10 +80,11 @@ function PaymentReview() {
     setBusy(true)
     try {
       const result = await reviewPayment(id, action, reason)
+      const enrollmentId = paymentReviewEnrollmentId(result)
       setProof(null)
       setNotice(action === 'approve'
-        ? result?.enrollment_id
-          ? `تمت الموافقة وأُنشئت enrollment (${result.enrollment_id}) ضمن استجابة الخادم.`
+        ? enrollmentId
+          ? `تمت الموافقة وأُنشئت enrollment (${enrollmentId}) ضمن استجابة الخادم.`
           : 'تمت الموافقة؛ لم يرجع الخادم enrollment_id في هذه الاستجابة.'
         : 'تم تسجيل رفض الحوالة.')
       setDone((d) => ({ ...d, [id]: action === 'approve' ? 'approved' : 'rejected' }))

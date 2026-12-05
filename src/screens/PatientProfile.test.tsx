@@ -58,30 +58,37 @@ it('does not describe a failed patient request as unassigned', async () => {
 })
 
 it('AT-29 يعرض patient lifecycle كاملاً دون message bodies', async () => {
-  const category = { id: 'cat-depression', key: 'depression', name_ar: 'الاكتئاب', is_active: true }
+  const category = { id: 'cat-depression', key: 'depression', name_ar: 'الاكتئاب' }
   const program = { id: 'prog-depression', name: 'برنامج الاكتئاب' }
-  const pkg = { id: 'pkg-2', name: 'باقة الاكتئاب — جلستان', number_of_sessions: 2 }
+  const pkg = { id: 'pkg-2', name: 'باقة الاكتئاب جلستان', number_of_sessions: 2, duration_days: 30, daily_sessions_quota: 1 }
   const lifecycle = {
-    therapist: { id: 'th-1', full_name: 'المعالج المسؤول' },
-    diagnosis: { severity_text: 'متوسط', therapeutic_category: category },
-    current_recommendation: { status: 'alternative_selected', selected_package: pkg, program, therapeutic_category: category },
-    current_subscription: {
-      status: 'active', verification_status: 'approved', price: '120.00', sessions_total: 2, sessions_used: 1, sessions_remaining: 1,
-      package: pkg, program, therapeutic_category: category,
+    patient: {
+      id: 'test-patient', full_name: 'اسم المريض', safety_flag: true,
+      therapist: { id: 'th-1', full_name: 'المعالج المسؤول' },
     },
-    active_enrollment: {
-      id: 'enrollment-1', status: 'active', sessions_total: 2, sessions_used: 1, sessions_remaining: 1,
-      progress_percent: 50, modules_completed: 2, modules_total: 4,
-      package: pkg, program, therapeutic_category: category,
-    },
-    sessions: { total: 2, completed: 1, cancelled: 0, upcoming: 1, used: 1, remaining: 1 },
-    progress: { percent: 50, completed_modules: 2, total_modules: 4 },
-    red_flags: { open: 1, resolved: 2, safety_flag: true, on_hold: true },
-    payment: { status: 'approved', verification_status: 'approved' },
+    latest_diagnosis: { id: 'diag-1', status: 'confirmed', severity_text: 'متوسط', category, created_at: '2026-01-01T00:00:00Z' },
+    recommendations: [{
+      id: 'rec-1', status: 'alternative_selected', selected_package: pkg, package: pkg, program,
+      therapeutic_category: { ...category, name_en: 'Depression' }, created_at: '2026-01-02T00:00:00Z',
+    }],
+    subscriptions: [{
+      id: 'sub-1', type: 'package', package_id: pkg.id, recommendation_id: 'rec-1', program_id: program.id,
+      therapeutic_category_id: category.id, program_name: program.name, category_key: category.key, enrollment_id: 'enrollment-1',
+      sessions_total: 2, sessions_used: 1, duration_days: 30, daily_sessions_quota: 1,
+      verification_status: 'approved', is_active: true, price: '120.00', start_date: '2026-01-03', end_date: '2026-02-02',
+    }],
+    enrollments: [{
+      id: 'enrollment-1', patient_id: 'test-patient', status: 'active', program_id: program.id, program_name: program.name,
+      therapeutic_category_id: category.id, subscription_id: 'sub-1', package_id: pkg.id, package_name: pkg.name,
+      recommendation_id: 'rec-1', sessions_total: 2, sessions_used: 1, sessions_remaining: 1,
+    }],
+    sessions: { total: 3, completed: 1, cancelled: 1 },
+    modules: { started: 4, completed: 2 },
+    red_flags: { open: 1, total: 3 },
     messages: [{ body: 'نص رسالة سرية يجب ألا يظهر' }],
   } as ApiCareLifecycle & { messages: Array<{ body: string }> }
   patient.mockResolvedValue({ data: { id: 'test-patient', full_name: 'اسم المريض', therapist: null, is_active: true, compliance_level: 'high' } })
-  patientCareLifecycle.mockResolvedValue({ data: lifecycle })
+  patientCareLifecycle.mockResolvedValue(lifecycle)
 
   const { default: PatientProfile } = await import('./PatientProfile')
   const view = mount()
@@ -99,12 +106,21 @@ it('AT-29 يعرض patient lifecycle كاملاً دون message bodies', async 
     }
     expect(text).toContain('الاكتئاب')
     expect(text).toContain('برنامج الاكتئاب')
-    expect(text).toContain('باقة الاكتئاب — جلستان')
+    expect(text).toContain('باقة الاكتئاب جلستان')
     expect(text).toContain('120.00')
     expect(text).toContain('enrollment-1')
-    expect(text).toContain('المستخدمة 1 / الإجمالي 2')
+    expect(text).toContain('المستخدمة/غير الملغاة 1')
+    expect(text).toContain('المخصصة 2')
+    expect(text).toContain('إجمالي السجل 3')
     expect(text).toContain('إيقاف أمان فعال')
     expect(text).not.toContain('نص رسالة سرية يجب ألا يظهر')
+    const valueNodes = Array.from(view.container.querySelectorAll('[data-care-lifecycle] .grid > div > div:last-child'))
+    expect(valueNodes.length).toBeGreaterThan(8)
+    for (const node of valueNodes) {
+      const value = node.textContent?.trim() ?? ''
+      expect(value).not.toBe('—')
+      expect(value).not.toMatch(/(المستخدمة\/غير الملغاة|المخصصة|إجمالي السجل|المتبقي|المكتملة|الملغاة|القادمة|مفتوحة|محلولة)\s+—/)
+    }
     expect(patientCareLifecycle).toHaveBeenCalledWith('test-patient')
   } finally {
     await view.unmount()

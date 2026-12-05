@@ -19,6 +19,7 @@ import * as mock from '../data/mock'
 import { mockStaff } from '../data/mock-staff'
 import { THERAPIST_OPTIONS } from '../data/therapistOptions'
 import { APPLICATION_REF_TAKEN } from '../lib/invite'
+import { normalizeCareLifecycle } from '../lib/care-lifecycle'
 
 const wait = <T>(v: T) => Promise.resolve(v)
 
@@ -543,7 +544,11 @@ export const listFaqs = (): Promise<ApiFaq[]> =>
 /** read-model دورة الرعاية الإدارية؛ لا يوجد بديل mock لهذا العقد في live mode. */
 export const getPatientCareLifecycle = async (id: string) => {
   if (API_MOCK) throw new Error('لا تتوفر دورة الرعاية الحقيقية في وضع العرض التجريبي.')
-  return (await adminApi.patientCareLifecycle(id)).data
+  const response = await adminApi.patientCareLifecycle(id)
+  const lifecycle = typeof response === 'object' && response !== null && 'data' in response
+    ? (response as { data?: Parameters<typeof normalizeCareLifecycle>[0] }).data
+    : response as Parameters<typeof normalizeCareLifecycle>[0]
+  return normalizeCareLifecycle(lifecycle)
 }
 
 export const getPatient = (id?: string | null): Promise<(Patient & { therapistName?: string | null }) | null> => {
