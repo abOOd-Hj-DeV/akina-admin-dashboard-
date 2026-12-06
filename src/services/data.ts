@@ -475,6 +475,12 @@ export const listProgramLibrary = (): Promise<ApiProgram[]> =>
     })))
     : fetchPages(page => adminApi.programs({ page }))
 
+/** البرامج المؤرشفة (GET /admin/programs?archived=1)؛ يُستبعد أي صف غير مؤرشف إن تجاهل الخادم الفلتر */
+export const listArchivedPrograms = (): Promise<ApiProgram[]> =>
+  API_MOCK
+    ? wait([])
+    : fetchPages(page => adminApi.programs({ page, archived: true })).then(rows => rows.filter(p => !!p.archived_at))
+
 export const listPrograms = () =>
   API_MOCK ? wait(mock.programs) : fetchPages(page => adminApi.programs({ page })).then(rows => rows.map(mapProgram))
 

@@ -502,6 +502,9 @@ export interface ApiProgramModule {
   content_type: 'text' | 'video'
   body: string | null
   media_url?: string | null
+  exercise?: string | null
+  homework_prompt?: string | null
+  tracking_tools?: string[] | null
   order: number
   is_hideable?: boolean
 }
