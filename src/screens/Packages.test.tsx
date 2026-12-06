@@ -151,6 +151,17 @@ it('يقفل شروط الباقة المنشورة ويرسل الاسم وال
   await view.unmount()
 })
 
+it('يسمح بإعادة تسمية باقة منشورة حتى لو أُرشف برنامجها، كما يقبل الخادم', async () => {
+  adminApi.programs.mockImplementation(async () => ({ data: [], pagination: { current_page: 1, last_page: 1 } }))
+  const view = await open()
+  await click(button(card(view, 'pkg-published'), 'تحرير'))
+  await type(card(view, 'pkg-published'), 'اسم الباقة', 'اسم بعد الأرشفة')
+  await submit(button(card(view, 'pkg-published'), 'حفظ التعديل'))
+  expect(view.container.querySelector('[role="alert"]')).toBeNull()
+  expect(adminApi.updatePackage).toHaveBeenLastCalledWith('pkg-published', { name: 'اسم بعد الأرشفة', description: 'وصف' })
+  await view.unmount()
+})
+
 it('يرفض الإدخال الناقص محلياً ويعرض فشل الخادم بلا نجاح زائف', async () => {
   const { ApiError } = await import('../api/client')
   const view = await open()

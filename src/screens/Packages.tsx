@@ -279,20 +279,27 @@ export default function Packages() {
   }
 
   const save = (p: ApiPackage) => {
+    // الباقة المنشورة: الخادم يقبل الاسم والوصف فقط ولا يعيد فحص الشروط المقفلة، فلا تمنع حالتها إعادة التسمية.
+    if (p.is_published) {
+      const name = editDraft.name.trim()
+      if (!name) return setErr('اسم الباقة مطلوب.')
+      return void run(
+        () => adminApi.updatePackage(p.id, { name, description: editDraft.description.trim() || null }),
+        'تم حفظ بيانات الباقة على الخادم.',
+      )
+    }
     const parsed = parseDraft(editDraft, false, programs, categories, packages, p.id)
     if (!parsed.body) return setErr(parsed.error ?? 'تحقق من الحقول.')
-    const body = p.is_published
-      ? { name: parsed.body.name, description: parsed.body.description }
-      : {
-          name: parsed.body.name,
-          description: parsed.body.description,
-          price: parsed.body.price,
-          program_id: parsed.body.program_id,
-          therapeutic_category_id: parsed.body.therapeutic_category_id,
-          number_of_sessions: parsed.body.number_of_sessions,
-          duration_days: parsed.body.duration_days,
-          daily_sessions_quota: parsed.body.daily_sessions_quota,
-        }
+    const body = {
+      name: parsed.body.name,
+      description: parsed.body.description,
+      price: parsed.body.price,
+      program_id: parsed.body.program_id,
+      therapeutic_category_id: parsed.body.therapeutic_category_id,
+      number_of_sessions: parsed.body.number_of_sessions,
+      duration_days: parsed.body.duration_days,
+      daily_sessions_quota: parsed.body.daily_sessions_quota,
+    }
     void run(() => adminApi.updatePackage(p.id, body), 'تم حفظ بيانات الباقة على الخادم.')
   }
 
