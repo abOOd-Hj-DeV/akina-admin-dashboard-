@@ -120,7 +120,7 @@ it('AT-29 يعرض patient lifecycle كاملاً دون message bodies', async 
     for (const node of valueNodes) {
       const value = node.textContent?.trim() ?? ''
       expect(value).not.toBe('—')
-      expect(value).not.toMatch(/(المستخدمة\/غير الملغاة|المخصصة|إجمالي السجل|المتبقي|المكتملة|الملغاة|القادمة|مفتوحة|محلولة)\s+—/)
+      expect(value).not.toMatch(/(المستخدمة\/غير الملغاة|المخصصة|إجمالي السجل|المتبقي|المكتملة|الملغاة|لم تنعقد|القادمة|مفتوحة|محلولة)\s+—/)
     }
     expect(patientCareLifecycle).toHaveBeenCalledWith('test-patient')
   } finally {
@@ -137,6 +137,7 @@ it('C9: يعرض تقدم الوحدات من progress وشارة التوصية
       progress_percent: 100, modules_completed: 2, modules_total: 2,
       progress: { total_modules: 10, completed_modules: 2, percent: 20, completed_at: null },
     }],
+    sessions: { total: 5, completed: 1, cancelled: 1, missed: 2 },
     modules: { started: 2, completed: 2 },
   } as ApiCareLifecycle)
 
@@ -154,6 +155,10 @@ it('C9: يعرض تقدم الوحدات من progress وشارة التوصية
     expect(text).toContain('2/10')
     expect(text).toContain('20%')
     expect(text).not.toContain('100%')
+    // C11: الجلسة التي لم تنعقد لا تُحسب قادمة ولا مستخدمة.
+    expect(text).toContain('لم تنعقد 2')
+    expect(text).toContain('القادمة 1')
+    expect(text).toContain('المستخدمة/غير الملغاة 2')
   } finally {
     await view.unmount()
   }

@@ -234,15 +234,16 @@ export const normalizeCareLifecycle = (raw?: ApiCareLifecycle | null): ApiCareLi
   const totalSessions = numberOrNull(sessionsInput?.total)
   const cancelledSessions = numberOrNull(sessionsInput?.cancelled)
   const completedSessions = numberOrNull(sessionsInput?.completed)
+  const missedSessions = numberOrNull(sessionsInput?.missed) ?? 0
   const sessions = sessionsInput || enrollment || subscription
     ? {
         ...sessionsInput,
         used: sessionsInput?.used ?? enrollment?.sessions_used ?? subscription?.sessions_used
-          ?? (totalSessions != null && cancelledSessions != null ? Math.max(0, totalSessions - cancelledSessions) : null),
+          ?? (totalSessions != null && cancelledSessions != null ? Math.max(0, totalSessions - cancelledSessions - missedSessions) : null),
         remaining: sessionsInput?.remaining ?? enrollment?.sessions_remaining ?? subscription?.sessions_remaining ?? null,
         upcoming: sessionsInput?.upcoming
           ?? (totalSessions != null && completedSessions != null && cancelledSessions != null
-            ? Math.max(0, totalSessions - completedSessions - cancelledSessions)
+            ? Math.max(0, totalSessions - completedSessions - cancelledSessions - missedSessions)
             : null),
       }
     : null

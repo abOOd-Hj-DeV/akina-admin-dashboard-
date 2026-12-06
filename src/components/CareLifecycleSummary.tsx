@@ -47,6 +47,7 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
   const sessionsRemaining = enrollment?.sessions_remaining ?? subscription?.sessions_remaining ?? lifecycle.sessions?.remaining
   const sessionsCompleted = lifecycle.sessions?.completed
   const sessionsCancelled = lifecycle.sessions?.cancelled
+  const sessionsMissed = lifecycle.sessions?.missed
   const sessionsUpcoming = lifecycle.sessions?.upcoming
   const progressPercent = lifecycle.progress?.percent ?? enrollment?.progress_percent
   const modulesCompleted = lifecycle.progress?.completed_modules ?? enrollment?.modules_completed
@@ -88,6 +89,7 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
     sessionsRemaining != null ? `المتبقي ${countLabel(sessionsRemaining)}` : null,
     sessionsCompleted != null ? `المكتملة ${countLabel(sessionsCompleted)}` : null,
     sessionsCancelled != null ? `الملغاة ${countLabel(sessionsCancelled)}` : null,
+    sessionsMissed != null ? `لم تنعقد ${countLabel(sessionsMissed)}` : null,
     sessionsUpcoming != null ? `القادمة ${countLabel(sessionsUpcoming)}` : null,
   ].filter(Boolean).join(' — ')
   const modulesValue = progressPercent != null || modulesCompleted != null || modulesTotal != null

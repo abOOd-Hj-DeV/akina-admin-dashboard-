@@ -41,7 +41,7 @@ export interface ApiOverview {
   patients: { total: number; with_therapist: number; safety_flagged: number; by_compliance: Record<'high' | 'medium' | 'low', number> }
   therapists: { by_approval: Record<'pending' | 'approved' | 'rejected', number>; at_capacity: number }
   sessions: {
-    today: Record<'pending' | 'confirmed' | 'completed' | 'cancelled', number>
+    today: Record<'pending' | 'confirmed' | 'completed' | 'cancelled', number> & { missed?: number }
     next_7_days: number; awaiting_confirmation: number; reschedule_requests: number; completed_last_30_days: number
   }
   clinical: { open_red_flags: Record<'high' | 'medium' | 'low', number>; unassigned_red_flags: number; pending_therapist_switches: number }
@@ -209,6 +209,8 @@ export interface ApiCareLifecycle {
     total?: number | null
     completed?: number | null
     cancelled?: number | null
+    /** جلسات مؤكدة لم تنعقد (status = missed): نهائية، ليست قادمة ولا مستخدمة. */
+    missed?: number | null
     upcoming?: number | null
     used?: number | null
     remaining?: number | null
