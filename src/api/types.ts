@@ -41,7 +41,7 @@ export interface ApiOverview {
   patients: { total: number; with_therapist: number; safety_flagged: number; by_compliance: Record<'high' | 'medium' | 'low', number> }
   therapists: { by_approval: Record<'pending' | 'approved' | 'rejected', number>; at_capacity: number }
   sessions: {
-    today: Record<'pending' | 'confirmed' | 'completed' | 'cancelled', number>
+    today: Record<'pending' | 'confirmed' | 'completed' | 'cancelled', number> & { missed?: number }
     next_7_days: number; awaiting_confirmation: number; reschedule_requests: number; completed_last_30_days: number
   }
   clinical: { open_red_flags: Record<'high' | 'medium' | 'low', number>; unassigned_red_flags: number; pending_therapist_switches: number }
@@ -130,6 +130,13 @@ export interface ApiCareLifecycleSubscription {
   therapeutic_category?: ApiCareCategoryRef | null
 }
 
+export interface ApiCareLifecycleProgress {
+  percent?: number | null
+  completed_modules?: number | null
+  total_modules?: number | null
+  completed_at?: string | null
+}
+
 export interface ApiCareLifecycleEnrollment {
   id?: string
   status?: 'active' | 'completed' | 'cancelled' | 'expired' | string
@@ -154,12 +161,16 @@ export interface ApiCareLifecycleEnrollment {
   program?: ApiCareEntityRef | null
   therapeutic_category?: ApiCareCategoryRef | null
   subscription?: ApiCareLifecycleSubscription | null
+  modules?: { started?: number | null; completed?: number | null } | null
+  progress?: ApiCareLifecycleProgress | null
 }
 
 export interface ApiCareLifecycleRecommendation {
   id?: string
   status?: 'pending' | 'accepted' | 'rejected' | 'alternative_selected' | 'superseded' | 'expired' | string
   decision_reason?: string | null
+  /** مرفوضة ولا توجد باقة بديلة قابلة للشراء: تنتظر توصية جديدة من المعالج. */
+  needs_new_recommendation?: boolean | null
   created_at?: string | null
   decided_at?: string | null
   package?: ApiCarePackageRef | null
@@ -198,6 +209,8 @@ export interface ApiCareLifecycle {
     total?: number | null
     completed?: number | null
     cancelled?: number | null
+    /** جلسات مؤكدة لم تنعقد (status = missed): نهائية، ليست قادمة ولا مستخدمة. */
+    missed?: number | null
     upcoming?: number | null
     used?: number | null
     remaining?: number | null
@@ -206,12 +219,7 @@ export interface ApiCareLifecycle {
     started?: number | null
     completed?: number | null
   } | null
-  progress?: {
-    percent?: number | null
-    completed_modules?: number | null
-    total_modules?: number | null
-    completed_at?: string | null
-  } | null
+  progress?: ApiCareLifecycleProgress | null
   red_flags?: {
     open?: number | null
     total?: number | null
@@ -502,6 +510,9 @@ export interface ApiProgramModule {
   content_type: 'text' | 'video'
   body: string | null
   media_url?: string | null
+  exercise?: string | null
+  homework_prompt?: string | null
+  tracking_tools?: string[] | null
   order: number
   is_hideable?: boolean
 }

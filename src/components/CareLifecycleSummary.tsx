@@ -47,15 +47,19 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
   const sessionsRemaining = enrollment?.sessions_remaining ?? subscription?.sessions_remaining ?? lifecycle.sessions?.remaining
   const sessionsCompleted = lifecycle.sessions?.completed
   const sessionsCancelled = lifecycle.sessions?.cancelled
+  const sessionsMissed = lifecycle.sessions?.missed
   const sessionsUpcoming = lifecycle.sessions?.upcoming
-  const progressPercent = enrollment?.progress_percent ?? lifecycle.progress?.percent
-  const modulesCompleted = enrollment?.modules_completed ?? lifecycle.progress?.completed_modules
-  const modulesTotal = enrollment?.modules_total ?? lifecycle.progress?.total_modules
+  const progressPercent = lifecycle.progress?.percent ?? enrollment?.progress_percent
+  const modulesCompleted = lifecycle.progress?.completed_modules ?? enrollment?.modules_completed
+  const modulesTotal = lifecycle.progress?.total_modules ?? enrollment?.modules_total
   const completedAt = enrollment?.completed_at ?? lifecycle.progress?.completed_at
   const paymentStatus = lifecycle.payment?.verification_status ?? lifecycle.payment?.status
     ?? subscription?.verification_status ?? subscription?.payment_status ?? subscription?.status
   const price = subscription?.price ?? pkg?.price
   const flags = lifecycle.red_flags
+  // المستبدلة تحمل حالة superseded، فأي توصية مرفوضة بهذه العلامة ما زالت تنتظر توصية جديدة.
+  const awaitingNewRecommendation = [recommendation, ...(lifecycle.recommendations ?? [])]
+    .some(item => item?.status === 'rejected' && item.needs_new_recommendation === true)
   const programOnly = isProgramOnlyPackage(pkg?.number_of_sessions)
 
   const diagnosisText = [
@@ -85,6 +89,7 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
     sessionsRemaining != null ? `المتبقي ${countLabel(sessionsRemaining)}` : null,
     sessionsCompleted != null ? `المكتملة ${countLabel(sessionsCompleted)}` : null,
     sessionsCancelled != null ? `الملغاة ${countLabel(sessionsCancelled)}` : null,
+    sessionsMissed != null ? `لم تنعقد ${countLabel(sessionsMissed)}` : null,
     sessionsUpcoming != null ? `القادمة ${countLabel(sessionsUpcoming)}` : null,
   ].filter(Boolean).join(' — ')
   const modulesValue = progressPercent != null || modulesCompleted != null || modulesTotal != null
@@ -116,6 +121,8 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
     <div data-care-lifecycle className="space-y-3">
       <div className="flex flex-wrap gap-2 text-[12px]">
         {programOnly && <Badge tone="purple">برنامج فقط — بلا جلسات</Badge>}
+        {awaitingNewRecommendation
+          && <Badge tone="amber">توصية مرفوضة بلا بديل — بانتظار توصية جديدة من المعالج</Badge>}
         {enrollment?.status === 'completed' && <Badge tone="green">البرنامج مكتمل</Badge>}
         {flags?.on_hold && <Badge tone="red">إيقاف أمان فعال</Badge>}
       </div>

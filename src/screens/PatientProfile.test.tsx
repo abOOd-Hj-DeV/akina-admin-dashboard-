@@ -113,15 +113,52 @@ it('AT-29 يعرض patient lifecycle كاملاً دون message bodies', async 
     expect(text).toContain('المخصصة 2')
     expect(text).toContain('إجمالي السجل 3')
     expect(text).toContain('إيقاف أمان فعال')
+    expect(text).not.toContain('بانتظار توصية جديدة')
     expect(text).not.toContain('نص رسالة سرية يجب ألا يظهر')
     const valueNodes = Array.from(view.container.querySelectorAll('[data-care-lifecycle] .grid > div > div:last-child'))
     expect(valueNodes.length).toBeGreaterThan(8)
     for (const node of valueNodes) {
       const value = node.textContent?.trim() ?? ''
       expect(value).not.toBe('—')
-      expect(value).not.toMatch(/(المستخدمة\/غير الملغاة|المخصصة|إجمالي السجل|المتبقي|المكتملة|الملغاة|القادمة|مفتوحة|محلولة)\s+—/)
+      expect(value).not.toMatch(/(المستخدمة\/غير الملغاة|المخصصة|إجمالي السجل|المتبقي|المكتملة|الملغاة|لم تنعقد|القادمة|مفتوحة|محلولة)\s+—/)
     }
     expect(patientCareLifecycle).toHaveBeenCalledWith('test-patient')
+  } finally {
+    await view.unmount()
+  }
+})
+
+it('C9: يعرض تقدم الوحدات من progress وشارة التوصية المرفوضة بلا بديل', async () => {
+  patient.mockResolvedValue({ data: { id: 'test-patient', full_name: 'اسم المريض', therapist: null, is_active: true, compliance_level: 'high' } })
+  patientCareLifecycle.mockResolvedValue({
+    recommendations: [{ id: 'rec-1', status: 'rejected', needs_new_recommendation: true }, { id: 'rec-0', status: 'accepted', needs_new_recommendation: false }],
+    enrollments: [{
+      id: 'enrollment-1', status: 'active', modules: { started: 2, completed: 2 },
+      progress_percent: 100, modules_completed: 2, modules_total: 2,
+      progress: { total_modules: 10, completed_modules: 2, percent: 20, completed_at: null },
+    }],
+    sessions: { total: 5, completed: 1, cancelled: 1, missed: 2 },
+    modules: { started: 2, completed: 2 },
+  } as ApiCareLifecycle)
+
+  const { default: PatientProfile } = await import('./PatientProfile')
+  const view = mount()
+  try {
+    await view.render(<MemoryRouter initialEntries={['/patient-profile?id=test-patient']}><PatientProfile /></MemoryRouter>)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    const tab = [...view.container.querySelectorAll('button')].find(button => button.textContent === 'دورة الرعاية')
+    await act(async () => tab?.click())
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+
+    const text = view.container.querySelector('[data-care-lifecycle]')?.textContent ?? ''
+    expect(text).toContain('بانتظار توصية جديدة من المعالج')
+    expect(text).toContain('2/10')
+    expect(text).toContain('20%')
+    expect(text).not.toContain('100%')
+    // C11: الجلسة التي لم تنعقد لا تُحسب قادمة ولا مستخدمة.
+    expect(text).toContain('لم تنعقد 2')
+    expect(text).toContain('القادمة 1')
+    expect(text).toContain('المستخدمة/غير الملغاة 2')
   } finally {
     await view.unmount()
   }

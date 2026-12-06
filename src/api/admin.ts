@@ -8,6 +8,20 @@ import type {
   PackageWriteBody, TherapistLifecycle, TherapistOptions, WithdrawalAction, WithdrawalStatus,
 } from './types'
 
+/** ProgramController::moduleRules */
+export interface ProgramModuleBody {
+  title: string
+  description: string
+  content_type: 'text' | 'video'
+  body?: string | null
+  media_url?: string | null
+  exercise?: string | null
+  homework_prompt?: string | null
+  tracking_tools?: string[]
+  order?: number
+  is_hideable?: boolean
+}
+
 const qs = (params: Record<string, string | number | boolean | undefined>) => {
   const q = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') {
@@ -92,7 +106,7 @@ export const adminApi = {
     api.put<{ message: string; data: ApiTherapeuticCategory }>(`/api/v1/admin/therapeutic-categories/${id}`, body),
 
   // البرامج — + clinical_supervisor
-  programs: (f: { page?: number } = {}) => api.get<Page<ApiProgram>>(`/api/v1/admin/programs${qs(f)}`),
+  programs: (f: { page?: number; archived?: boolean } = {}) => api.get<Page<ApiProgram>>(`/api/v1/admin/programs${qs(f)}`),
   createProgram: (body: { name: string; description: string; is_core?: boolean; therapeutic_category_id: string }) =>
     api.post<{ message: string; program: ApiProgram }>('/api/v1/admin/programs', body, true),
   updateProgram: (id: string, body: Partial<{ name: string; description: string; is_core: boolean; therapeutic_category_id: string }>) =>
@@ -101,10 +115,13 @@ export const adminApi = {
     api.post<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}/archive`, {}),
   unarchiveProgram: (id: string) =>
     api.post<{ message: string; program: ApiProgram }>(`/api/v1/admin/programs/${id}/unarchive`, {}),
-  createProgramModule: (programId: string, body: { title: string; description: string; content_type: 'text' | 'video'; body?: string }) =>
+  deleteProgram: (id: string) => api.del<{ message: string }>(`/api/v1/admin/programs/${id}`),
+  createProgramModule: (programId: string, body: ProgramModuleBody) =>
     api.post<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules`, body, true),
-  updateProgramModule: (programId: string, moduleId: string, body: Partial<{ title: string; description: string; body: string }>) =>
+  updateProgramModule: (programId: string, moduleId: string, body: Partial<ProgramModuleBody>) =>
     api.put<{ message: string; module: ApiProgramModule }>(`/api/v1/admin/programs/${programId}/modules/${moduleId}`, body),
+  deleteProgramModule: (programId: string, moduleId: string) =>
+    api.del<{ message: string }>(`/api/v1/admin/programs/${programId}/modules/${moduleId}`),
   // باقات الاشتراك — admin/super_admin/clinical_supervisor حسب عقد الخادم
   packages: (f: { page?: number; per_page?: number } = {}) => api.get<Page<ApiPackage>>(`/api/v1/admin/packages${qs(f)}`),
   createPackage: (body: Required<PackageWriteBody>) =>
