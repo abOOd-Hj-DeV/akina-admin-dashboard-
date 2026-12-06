@@ -56,6 +56,9 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
     ?? subscription?.verification_status ?? subscription?.payment_status ?? subscription?.status
   const price = subscription?.price ?? pkg?.price
   const flags = lifecycle.red_flags
+  // المستبدلة تحمل حالة superseded، فأي توصية مرفوضة بهذه العلامة ما زالت تنتظر توصية جديدة.
+  const awaitingNewRecommendation = [recommendation, ...(lifecycle.recommendations ?? [])]
+    .some(item => item?.status === 'rejected' && item.needs_new_recommendation === true)
   const programOnly = isProgramOnlyPackage(pkg?.number_of_sessions)
 
   const diagnosisText = [
@@ -116,7 +119,7 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
     <div data-care-lifecycle className="space-y-3">
       <div className="flex flex-wrap gap-2 text-[12px]">
         {programOnly && <Badge tone="purple">برنامج فقط — بلا جلسات</Badge>}
-        {recommendation?.status === 'rejected' && recommendation.needs_new_recommendation === true
+        {awaitingNewRecommendation
           && <Badge tone="amber">توصية مرفوضة بلا بديل — بانتظار توصية جديدة من المعالج</Badge>}
         {enrollment?.status === 'completed' && <Badge tone="green">البرنامج مكتمل</Badge>}
         {flags?.on_hold && <Badge tone="red">إيقاف أمان فعال</Badge>}

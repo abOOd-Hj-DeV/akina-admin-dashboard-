@@ -131,7 +131,7 @@ it('AT-29 يعرض patient lifecycle كاملاً دون message bodies', async 
 it('C9: يعرض تقدم الوحدات من progress وشارة التوصية المرفوضة بلا بديل', async () => {
   patient.mockResolvedValue({ data: { id: 'test-patient', full_name: 'اسم المريض', therapist: null, is_active: true, compliance_level: 'high' } })
   patientCareLifecycle.mockResolvedValue({
-    recommendations: [{ id: 'rec-1', status: 'rejected', needs_new_recommendation: true }],
+    recommendations: [{ id: 'rec-1', status: 'rejected', needs_new_recommendation: true }, { id: 'rec-0', status: 'accepted', needs_new_recommendation: false }],
     enrollments: [{
       id: 'enrollment-1', status: 'active', modules: { started: 2, completed: 2 },
       progress_percent: 100, modules_completed: 2, modules_total: 2,
