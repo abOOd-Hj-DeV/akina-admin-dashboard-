@@ -116,6 +116,8 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
     <div data-care-lifecycle className="space-y-3">
       <div className="flex flex-wrap gap-2 text-[12px]">
         {programOnly && <Badge tone="purple">برنامج فقط — بلا جلسات</Badge>}
+        {recommendation?.status === 'rejected' && recommendation.needs_new_recommendation === true
+          && <Badge tone="amber">توصية مرفوضة بلا بديل — بانتظار توصية جديدة من المعالج</Badge>}
         {enrollment?.status === 'completed' && <Badge tone="green">البرنامج مكتمل</Badge>}
         {flags?.on_hold && <Badge tone="red">إيقاف أمان فعال</Badge>}
       </div>

@@ -132,6 +132,23 @@ describe('paginated dashboard data', () => {
     expect(api.patientCareLifecycle).toHaveBeenCalledWith('patient-1')
   })
 
+  it('C9: reads module progress from the enrollment progress block instead of started/completed', async () => {
+    api.patientCareLifecycle.mockResolvedValueOnce({
+      recommendations: [{ id: 'rec-1', status: 'rejected', needs_new_recommendation: true }],
+      enrollments: [{
+        id: 'enr-1', status: 'active', modules: { started: 2, completed: 2 },
+        progress: { total_modules: 10, completed_modules: 2, percent: 20, completed_at: null },
+      }],
+      modules: { started: 2, completed: 2 },
+    })
+    const { getPatientCareLifecycle } = await import('./data')
+
+    expect(await getPatientCareLifecycle('patient-1')).toMatchObject({
+      progress: { percent: 20, completed_modules: 2, total_modules: 10, completed_at: null },
+      current_recommendation: { status: 'rejected', needs_new_recommendation: true },
+    })
+  })
+
   it('refuses to fabricate patient care lifecycle in demo mode', async () => {
     vi.stubEnv('VITE_API_MOCK', 'true')
     const { getPatientCareLifecycle } = await import('./data')

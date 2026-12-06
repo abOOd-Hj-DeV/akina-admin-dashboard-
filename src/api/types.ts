@@ -130,6 +130,13 @@ export interface ApiCareLifecycleSubscription {
   therapeutic_category?: ApiCareCategoryRef | null
 }
 
+export interface ApiCareLifecycleProgress {
+  percent?: number | null
+  completed_modules?: number | null
+  total_modules?: number | null
+  completed_at?: string | null
+}
+
 export interface ApiCareLifecycleEnrollment {
   id?: string
   status?: 'active' | 'completed' | 'cancelled' | 'expired' | string
@@ -154,12 +161,16 @@ export interface ApiCareLifecycleEnrollment {
   program?: ApiCareEntityRef | null
   therapeutic_category?: ApiCareCategoryRef | null
   subscription?: ApiCareLifecycleSubscription | null
+  modules?: { started?: number | null; completed?: number | null } | null
+  progress?: ApiCareLifecycleProgress | null
 }
 
 export interface ApiCareLifecycleRecommendation {
   id?: string
   status?: 'pending' | 'accepted' | 'rejected' | 'alternative_selected' | 'superseded' | 'expired' | string
   decision_reason?: string | null
+  /** مرفوضة ولا توجد باقة بديلة قابلة للشراء: تنتظر توصية جديدة من المعالج. */
+  needs_new_recommendation?: boolean | null
   created_at?: string | null
   decided_at?: string | null
   package?: ApiCarePackageRef | null
@@ -206,12 +217,7 @@ export interface ApiCareLifecycle {
     started?: number | null
     completed?: number | null
   } | null
-  progress?: {
-    percent?: number | null
-    completed_modules?: number | null
-    total_modules?: number | null
-    completed_at?: string | null
-  } | null
+  progress?: ApiCareLifecycleProgress | null
   red_flags?: {
     open?: number | null
     total?: number | null

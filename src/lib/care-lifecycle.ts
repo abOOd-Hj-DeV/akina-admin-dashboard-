@@ -247,17 +247,20 @@ export const normalizeCareLifecycle = (raw?: ApiCareLifecycle | null): ApiCareLi
       }
     : null
 
-  const completedModules = raw.progress?.completed_modules ?? enrollment?.modules_completed ?? raw.modules?.completed ?? null
-  const totalModules = raw.progress?.total_modules ?? enrollment?.modules_total ?? raw.modules?.started ?? null
-  const progressPercent = raw.progress?.percent ?? enrollment?.progress_percent
+  // progress (إجمالي وحدات البرنامج) يتقدم على العرض القديم started/completed عند توفره.
+  const sourceProgress = raw.progress ?? enrollment?.progress ?? null
+  const startedModules = enrollment?.modules ?? raw.modules
+  const completedModules = sourceProgress?.completed_modules ?? enrollment?.modules_completed ?? startedModules?.completed ?? null
+  const totalModules = sourceProgress?.total_modules ?? enrollment?.modules_total ?? startedModules?.started ?? null
+  const progressPercent = sourceProgress?.percent ?? enrollment?.progress_percent
     ?? (totalModules ? Math.round((completedModules ?? 0) / totalModules * 100) : null)
-  const progress = raw.progress || raw.modules || completedModules != null || totalModules != null
+  const progress = sourceProgress || startedModules || completedModules != null || totalModules != null
     ? {
-        ...raw.progress,
+        ...sourceProgress,
         percent: progressPercent,
         completed_modules: completedModules,
         total_modules: totalModules,
-        completed_at: raw.progress?.completed_at ?? enrollment?.completed_at ?? null,
+        completed_at: sourceProgress?.completed_at ?? enrollment?.completed_at ?? null,
       }
     : null
 
