@@ -172,8 +172,7 @@ it('السوبر ينشئ برنامجاً ويضيف وحدة ويعاينه، 
   await click(button(card(view, 'prog-new-1'), 'حفظ الوحدة'))
   expect(adminApi.updateProgramModule).toHaveBeenCalledTimes(1)
   expect(adminApi.updateProgramModule).toHaveBeenCalledWith('prog-new-1', 'mod-new-2', {
-    title: 'وحدة ١', description: 'وصف الوحدة', content_type: 'text', body: 'النص المعدّل',
-    media_url: null, exercise: null, homework_prompt: null, tracking_tools: [], order: 0, is_hideable: false,
+    title: 'وحدة ١', description: 'وصف الوحدة', body: 'النص المعدّل',
   })
   expect(view.container.querySelector('[role="status"]')?.textContent).toContain('تم حفظ نص الوحدة')
   await view.unmount()
@@ -347,9 +346,7 @@ it('نموذج الوحدة يرسل النوع والرابط والتمرين 
   await type(module, 'ترتيب الوحدة', '5')
   await click(button(module, 'حفظ الوحدة'))
   expect(adminApi.updateProgramModule).toHaveBeenCalledWith('prog-b', 'mod-new-1', {
-    title: 'وحدة فيديو', description: 'وصف', content_type: 'text', body: '',
-    media_url: null, exercise: 'تنفس عميق', homework_prompt: 'ماذا لاحظت؟',
-    tracking_tools: ['mood_log', 'sleep_log', 'journal'], order: 5, is_hideable: true,
+    title: 'وحدة فيديو', description: 'وصف', content_type: 'text', body: '', media_url: null, order: 5,
   })
   await view.unmount()
 })

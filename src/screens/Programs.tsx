@@ -248,8 +248,14 @@ export default function Programs() {
   const saveModule = (p: ApiProgram, m: ApiProgramModule) => {
     const body = moduleBody(moduleDraft(m))
     if (typeof body === 'string') return setErr(body)
+    // الحقول الإضافية تُرسل فقط إذا غيّرها المحرر، كي لا يُستبدل ما حفظه غيره ولا تُعاد كتابة قيم لم تُلمس.
+    const stored = moduleBody(draftOf(m))
+    const changes: Partial<ProgramModuleBody> = typeof stored === 'string' ? body : Object.fromEntries(
+      Object.entries(body).filter(([key, value]) =>
+        ['title', 'description', 'body'].includes(key) || JSON.stringify(value) !== JSON.stringify(stored[key as keyof ProgramModuleBody])),
+    )
     void run(
-      () => adminApi.updateProgramModule(p.id, m.id, body),
+      () => adminApi.updateProgramModule(p.id, m.id, changes),
       'تم حفظ نص الوحدة على الخادم.',
       () => setModuleDrafts(({ [m.id]: _saved, ...rest }) => rest),
     )
