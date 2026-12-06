@@ -48,9 +48,9 @@ export function CareLifecycleSummary({ lifecycle }: { lifecycle: ApiCareLifecycl
   const sessionsCompleted = lifecycle.sessions?.completed
   const sessionsCancelled = lifecycle.sessions?.cancelled
   const sessionsUpcoming = lifecycle.sessions?.upcoming
-  const progressPercent = enrollment?.progress_percent ?? lifecycle.progress?.percent
-  const modulesCompleted = enrollment?.modules_completed ?? lifecycle.progress?.completed_modules
-  const modulesTotal = enrollment?.modules_total ?? lifecycle.progress?.total_modules
+  const progressPercent = lifecycle.progress?.percent ?? enrollment?.progress_percent
+  const modulesCompleted = lifecycle.progress?.completed_modules ?? enrollment?.modules_completed
+  const modulesTotal = lifecycle.progress?.total_modules ?? enrollment?.modules_total
   const completedAt = enrollment?.completed_at ?? lifecycle.progress?.completed_at
   const paymentStatus = lifecycle.payment?.verification_status ?? lifecycle.payment?.status
     ?? subscription?.verification_status ?? subscription?.payment_status ?? subscription?.status

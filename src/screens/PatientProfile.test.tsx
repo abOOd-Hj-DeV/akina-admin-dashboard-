@@ -134,6 +134,7 @@ it('C9: يعرض تقدم الوحدات من progress وشارة التوصية
     recommendations: [{ id: 'rec-1', status: 'rejected', needs_new_recommendation: true }],
     enrollments: [{
       id: 'enrollment-1', status: 'active', modules: { started: 2, completed: 2 },
+      progress_percent: 100, modules_completed: 2, modules_total: 2,
       progress: { total_modules: 10, completed_modules: 2, percent: 20, completed_at: null },
     }],
     modules: { started: 2, completed: 2 },
