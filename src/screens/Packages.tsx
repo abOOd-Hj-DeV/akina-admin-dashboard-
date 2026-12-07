@@ -35,7 +35,7 @@ const asInt = (value: string) => /^\d+$/.test(value.trim()) ? Number(value.trim(
 const findProgram = (programs: ApiProgram[], id: string) => programs.find(program => program.id === id) ?? null
 
 function categoryIsAssignable(category?: ApiTherapeuticCategory | null) {
-  return !!category?.is_active && !isLegacyCategoryKey(category.key)
+  return !!category && category.is_active !== false && !isLegacyCategoryKey(category.key)
 }
 
 function parseDraft(
@@ -94,8 +94,9 @@ function parseDraft(
 
 function packageContractIssue(p: ApiPackage, programs: ApiProgram[], categories: ApiTherapeuticCategory[] = []): string | null {
   const program = findProgram(programs, p.program_id) ?? (p.program ? programs.find(item => item.id === p.program!.id) ?? null : null)
-  const category = p.therapeutic_category ?? program?.therapeutic_category
-    ?? categories.find(item => item.id === (p.therapeutic_category_id || program?.therapeutic_category_id)) ?? null
+  // مرجع الوسم المضمَّن في الباقة لا يحمل is_active؛ قائمة الأوسمة هي المرجع.
+  const category = categories.find(item => item.id === (p.therapeutic_category_id || program?.therapeutic_category_id))
+    ?? p.therapeutic_category ?? program?.therapeutic_category ?? null
   if (!p.program_id || !program) return 'legacy_unmapped: الباقة غير مرتبطة ببرنامج فعال معروف.'
   if (program.archived_at) return 'البرنامج المرتبط مؤرشف؛ لا يمكن نشر هذه الباقة.'
   if (!program.therapeutic_category_id || isLegacyProgram(program) || isLegacyCategoryKey(category?.key)) return 'legacy_unmapped: يجب تعيين وسم حقيقي للبرنامج قبل النشر.'
