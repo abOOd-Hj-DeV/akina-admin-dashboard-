@@ -26,7 +26,8 @@ const packageFields = {
   program_id: program.id,
   therapeutic_category_id: category.id,
   program: { id: program.id, name: program.name, therapeutic_category_id: category.id, archived_at: null },
-  therapeutic_category: category,
+  // الخادم يضمّن مرجع الوسم داخل الباقة بلا is_active
+  therapeutic_category: { id: category.id, key: category.key, name_ar: category.name_ar } as ApiTherapeuticCategory,
 }
 const seed = (): ApiPackage[] => [
   { id: 'pkg-published', code: 'published_12', name: 'باقة منشورة', description: 'وصف', price: '100.00', number_of_sessions: 12, duration_days: 30, daily_sessions_quota: 1, is_published: true, published_at: '2026-01-01T00:00:00Z', ...packageFields },
@@ -272,4 +273,13 @@ it('يقتصر ظهور الشاشة وكتابتها على الأدوار ال
     expect(canView(role, 'packages')).toBe(false)
   }
   expect(NAV.some(item => item.screen === 'packages' && item.label === 'باقات الاشتراك')).toBe(true)
+})
+
+it('ينشر باقة يضمّن الخادم وسمها بلا is_active اعتماداً على قائمة الأوسمة', async () => {
+  const view = await open()
+  const draft = () => card(view, 'pkg-draft')
+  expect(button(draft(), 'نشر')!.disabled).toBe(false)
+  await click(button(draft(), 'نشر'))
+  expect(adminApi.publishPackage).toHaveBeenCalledWith('pkg-draft')
+  await view.unmount()
 })
