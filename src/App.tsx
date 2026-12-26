@@ -26,6 +26,7 @@ import Settings from './screens/Settings'
 import Tickets from './screens/Tickets'
 import Faqs from './screens/Faqs'
 import Users from './screens/Users'
+import NotFound from './screens/NotFound'
 import type { Screen } from './types'
 
 const ROUTES: { screen: Screen; el: ReactElement }[] = [
@@ -60,12 +61,13 @@ export default function App() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
           </Route>
           <Route element={<Shell />}>
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
             {ROUTES.map((r) => (
               <Route key={r.screen} path={`/${r.screen}`} element={<Guard screen={r.screen}>{r.el}</Guard>} />
             ))}
             <Route path="/account" element={<Account />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
           </Route>
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
