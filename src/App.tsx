@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
-import { AuthProvider } from './auth/AuthContext'
+import { AuthProvider, useAuth } from './auth/AuthContext'
+import { homeFor } from './auth/permissions'
 import Shell from './components/Shell'
 import Guard from './components/Guard'
 import GuestOnly from './components/GuestOnly'
@@ -26,6 +27,7 @@ import Settings from './screens/Settings'
 import Tickets from './screens/Tickets'
 import Faqs from './screens/Faqs'
 import Users from './screens/Users'
+import NotFound from './screens/NotFound'
 import type { Screen } from './types'
 
 const ROUTES: { screen: Screen; el: ReactElement }[] = [
@@ -49,6 +51,11 @@ const ROUTES: { screen: Screen; el: ReactElement }[] = [
   { screen: 'users', el: <Users /> },
 ]
 
+function RootRedirect() {
+  const { role } = useAuth()
+  return <Navigate to={role ? `/${homeFor(role)}` : '/login'} replace />
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -60,12 +67,13 @@ export default function App() {
             <Route path="/forgot-password" element={<ForgotPassword />} />
           </Route>
           <Route element={<Shell />}>
+            <Route path="/" element={<RootRedirect />} />
             {ROUTES.map((r) => (
               <Route key={r.screen} path={`/${r.screen}`} element={<Guard screen={r.screen}>{r.el}</Guard>} />
             ))}
             <Route path="/account" element={<Account />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
           </Route>
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
