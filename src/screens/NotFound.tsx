@@ -1,13 +1,17 @@
 import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
+import { homeFor } from '../auth/permissions'
 
 export default function NotFound() {
   const navigate = useNavigate()
+  const { role } = useAuth()
+  const homePath = role ? `/${homeFor(role)}` : '/login'
 
   function goBack() {
     if (window.history.length > 1) {
       navigate(-1)
     } else {
-      navigate('/dashboard')
+      navigate(homePath)
     }
   }
 
@@ -38,7 +42,7 @@ export default function NotFound() {
         }}
       >
         <Link
-          to="/dashboard"
+          to={homePath}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -163,7 +167,7 @@ export default function NotFound() {
             }}
           >
             <Link
-              to="/dashboard"
+              to={homePath}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
